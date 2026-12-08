@@ -13,6 +13,10 @@ export type GameConfig = {
   postTitle(day: number): string;
   /** The text Reddit shows where the app cannot run. */
   textFallback(day: number): string;
+  /** The moderator menu item. devvit.json is static JSON, so it repeats these two strings; a unit
+   *  test (tests/unit/config.test.ts) fails if they drift apart. */
+  menuLabel: string;
+  menuDescription: string;
 };
 
 export const GAME: GameConfig = {
@@ -24,4 +28,6 @@ export const GAME: GameConfig = {
   postTitle: (day) => `Stopgap #${day}: keep the village dry`,
   textFallback: (day) =>
     `Stopgap #${day}. Water runs from the spring to the village. Dam canals with sandbags, each canal has a price, and keep the village dry with the fewest bags. Open this post in the Reddit app or on reddit.com to play.`,
+  menuLabel: "Post today's Stopgap",
+  menuDescription: "Stopgap: post today's puzzle (only once per day)",
 };

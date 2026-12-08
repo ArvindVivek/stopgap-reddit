@@ -12,7 +12,8 @@ export type Crowd = { players: number; counts: Record<1 | 2 | 3, number>; line: 
 
 /** "12 played today, you did better than 80%, streak 3" in the game's plain words. */
 export function statsLine(stats: Stats, loggedIn: boolean, narrow = false): string {
-  const beat = stats.beatPct;
+  // 0 means the server has no result of the viewer's to compare, or nobody was beaten: nothing to boast about.
+  const beat = stats.beatPct > 0 ? stats.beatPct : null;
   // The caption has room for two lines: 34 characters each at 390 wide, 28 at 320 wide.
   if (!loggedIn) {
     // The streak prompt is long, so it replaces the head count when there is a percent to show.
@@ -40,8 +41,8 @@ export function mountGame(shell: Shell, _core: CoreApi): void {
 
   let stats: Stats | null = null;
   let share: string | null = null;
-  let finished = !!shell.init?.result;
-  let shared = !!shell.init?.commented;
+  let finished = !!shell.init?.stats;
+  let shared = false;
   const narrow = () => frame.dataset.w === '320';
 
   const key = document.createElement('button');

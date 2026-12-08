@@ -30,7 +30,7 @@ export async function mockApi(page: Page, opts: MockOptions = {}): Promise<Calls
     if (down) return json(route, { ok: false, error: 'down' }, 500);
     switch (url.pathname) {
       case '/api/init': {
-        const init: InitResponse = { day: DAY, username, record: username ? {} : null, stats: { ...STATS, players }, result: null, commented: false };
+        const init: InitResponse = { day: DAY, username, record: {}, stats: null };
         return json(route, init);
       }
       case '/api/store':
@@ -39,7 +39,7 @@ export async function mockApi(page: Page, opts: MockOptions = {}): Promise<Calls
       case '/api/done': {
         const sent = JSON.parse(body ?? 'null') as { score: number; mark: 1 | 2 | 3 };
         calls.done.push(sent);
-        const res: DoneResponse = { stats: { ...STATS, players: players + 1 }, result: { score: sent.score, mark: sent.mark }, recorded: true };
+        const res: DoneResponse = { stats: { ...STATS, players: players + 1 } };
         return json(route, res);
       }
       case '/api/comment':
