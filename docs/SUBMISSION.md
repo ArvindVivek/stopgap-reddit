@@ -48,7 +48,7 @@ No, N/A.
 
 - Reddit username: u/Individual-Job-9355
 - Post title pattern: "Stopgap #N: keep the village dry"
-- App page: https://developers.reddit.com/apps/stopgap-daily (version 0.0.3)
+- App page: https://developers.reddit.com/apps/stopgap-daily (version 0.0.4)
 - Test subreddit: https://www.reddit.com/r/stopgap_daily_dev
 - Test post: https://www.reddit.com/r/stopgap_daily_dev/comments/1yfq6n1
 
