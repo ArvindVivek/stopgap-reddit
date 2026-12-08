@@ -52,6 +52,8 @@ No, N/A.
 - Test subreddit: https://www.reddit.com/r/stopgap_daily_dev
 - Test post: https://www.reddit.com/r/stopgap_daily_dev/comments/1yfq6n1
 
+**Video demo link:** your YouTube link for `docs/media/demo.mp4` (title and description in `docs/media/YOUTUBE.md`).
+
 ## Images
 
 `docs/media/thumbnail.png` and `docs/media/gallery-1.png` to `gallery-3.png`, each 1500 by 1000.
