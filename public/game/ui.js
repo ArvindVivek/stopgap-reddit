@@ -233,7 +233,11 @@
   function win() {
     var sum = L.summary(state.game), t0 = Date.now(), fired = false, i, h;
     state.busy = 'win'; state.flags = Core.still ? HOUSES : 1;
-    if (!state.practice) Core.report('done', { score: sum.bags, mark: sum.mark, share: sum.shareLine });
+    if (!state.practice) {
+      // The dams are kept in the record so a reload of this day reopens on its result (see restoreDay).
+      Core.store.set(SLUG + ':done:' + state.day, { dams: state.game.dams.slice(), share: sum.shareLine });
+      Core.report('done', { score: sum.bags, mark: sum.mark, share: sum.shareLine });
+    }
     Core.sound.stop('right');
     for (i = 0; i < HOUSES; i++) Core.sound.climb('right', i, { vol: 0.7, delay: i * GAP });
     paint();
@@ -307,9 +311,22 @@
     stop('count');
     state.timers.count = Core.fx.tween({ from: 0, to: sum.bags, ms: 600, tick: function (v) { put($('bagsN'), Math.round(v), true); } });
   }
+  // A day already finished (the record holds its dams) opens on its result, not on a fresh map, so a reload
+  // or a second visit never plays it again. The test is replayed through the rules, so the score matches.
+  var restored = null;
+  function restoreDay() {
+    var kept = Core.store.get(SLUG + ':done:' + state.day, null), i;
+    if (!kept || !kept.dams || kept.dams.length !== state.game.dams.length) return;
+    for (i = 0; i < kept.dams.length; i++) if (kept.dams[i]) state.game = L.act(state.game, { type: 'toggle', canal: i });
+    state.game = L.act(state.game, { type: 'sluice' });
+    if (state.game.phase !== 'done') { startDay(state.day); return; }
+    restored = { share: kept.share };
+    state.moved = true; state.flags = HOUSES;
+    show('result');
+  }
   // The shell hands over the day's real numbers: { players, counts: {1, 2, 3}, line }. They may arrive before or after
   // the result is drawn, so the piles are drawn again when the result is showing.
-  window.StopgapUI = { setStats: function (cr) { state.crowd = cr; if (state.view === 'result' && state.game && state.game.phase === 'done') drawPiles(); } };
+  window.StopgapUI = { restored: function () { return restored; }, setStats: function (cr) { state.crowd = cr; if (state.view === 'result' && state.game && state.game.phase === 'done') drawPiles(); } };
 
   // ---- the tutorial: a practice map of three canals. Watch one dam go down, lay one, then keep the village dry ----
   function openTutorial() {
@@ -384,11 +401,13 @@
     Core.every(800, function (n) { state.tick = n; if (state.view !== 'result' && state.busy !== 'flood') drawWet(); });
     if (Core.wantsTutorial(SLUG)) { openTutorial(); return; }
     startDay(state.day);
+    if (!demo) restoreDay();
     if (demo === 'play') playScript(false);
     if (demo === 'result') playScript(true);
     if (demo === 'selftest') selftest();
   }
-  Promise.all([Core.ready, Art.ready]).then(open);
+  // The shell's adapter waits on this before it asks whether the day was restored.
+  window.StopgapUI.ready = Promise.all([Core.ready, Art.ready]).then(open);
 
   function selftest() {
     Core.selftest(function (step, expect) {

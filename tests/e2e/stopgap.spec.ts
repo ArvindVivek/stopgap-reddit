@@ -78,6 +78,32 @@ test('a full day ends on real numbers, shares as a comment, and moves to the nex
   expect(errors).toEqual([]);
 });
 
+test('a finished day reopens on its result after a reload, even with the browser storage wiped', async ({ page }, info) => {
+  const errors = watch(page);
+  const calls = await mockApi(page);
+  await page.goto(URL);
+  await page.waitForSelector('body:not(.booting)');
+  await playToResult(page);
+  const headline = await page.locator('#headline').textContent();
+  const bags = await page.locator('#bagsN').textContent();
+  // The record reaches the server shortly after the finish; localStorage is then wiped, as a new app version does.
+  await expect.poll(() => calls.store.length, { timeout: 10_000 }).toBeGreaterThan(0);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForSelector('body:not(.booting)');
+  await page.waitForSelector('#frame.v-result');
+  await expect(page.locator('#headline')).toHaveText(headline ?? '');
+  await expect(page.locator('#bagsN')).toHaveText(bags ?? '');
+  await expect(page.locator('.pile')).toHaveCount(3);
+  await expect(page.locator('#share')).toBeVisible();
+  await expect(page.locator('#main')).toHaveText('Next day');
+  await page.screenshot({ path: info.outputPath('reload.png') });
+  await noOverflow(page);
+  // Reopening is not a second finish: nothing more is reported.
+  expect(calls.done).toHaveLength(1);
+  expect(errors).toEqual([]);
+});
+
 test('with only a couple of real players the panel says so instead of drawing piles', async ({ page }, info) => {
   await mockApi(page, { players: 1 });
   await page.goto(URL);

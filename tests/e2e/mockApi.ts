@@ -21,6 +21,9 @@ export type Calls = { done: unknown[]; comment: unknown[]; store: unknown[] };
 export async function mockApi(page: Page, opts: MockOptions = {}): Promise<Calls> {
   const { username = 'alice', down = false, players = STATS.players } = opts;
   const calls: Calls = { done: [], comment: [], store: [] };
+  // What the server remembers between loads of the page, as the real one does.
+  let record: Record<string, unknown> = {};
+  let finished = false;
   const json = (route: Route, body: unknown, status = 200) =>
     route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
@@ -30,15 +33,17 @@ export async function mockApi(page: Page, opts: MockOptions = {}): Promise<Calls
     if (down) return json(route, { ok: false, error: 'down' }, 500);
     switch (url.pathname) {
       case '/api/init': {
-        const init: InitResponse = { day: DAY, username, record: {}, stats: null };
+        const init: InitResponse = { day: DAY, username, record, stats: finished ? { ...STATS, players: players + 1 } : null };
         return json(route, init);
       }
       case '/api/store':
         calls.store.push(JSON.parse(body ?? 'null'));
+        record = (calls.store[calls.store.length - 1] as { record: Record<string, unknown> }).record;
         return json(route, { ok: true });
       case '/api/done': {
         const sent = JSON.parse(body ?? 'null') as { score: number; mark: 1 | 2 | 3 };
         calls.done.push(sent);
+        finished = true;
         const res: DoneResponse = { stats: { ...STATS, players: players + 1 } };
         return json(route, res);
       }

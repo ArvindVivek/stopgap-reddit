@@ -31,7 +31,7 @@ export function crowdOf(stats: Stats, loggedIn: boolean, narrow = false): Crowd 
   return { players: stats.players, counts: stats.markCounts, line: statsLine(stats, loggedIn, narrow) };
 }
 
-type GameUi = { setStats(crowd: Crowd): void };
+type GameUi = { setStats(crowd: Crowd): void; restored(): { share: string } | null; ready: Promise<unknown> };
 
 export function mountGame(shell: Shell, _core: CoreApi): void {
   const frame = document.getElementById('frame');
@@ -64,6 +64,16 @@ export function mountGame(shell: Shell, _core: CoreApi): void {
     ui?.setStats(crowdOf(s, !!shell.username, narrow()));
     render();
   };
+
+  // A finished day reopens on its result; the server's numbers for it come with /api/init.
+  void ui?.ready.then(() => {
+    const back = ui.restored();
+    if (back && shell.init?.stats) {
+      finished = true;
+      share = back.share;
+      setStats(shell.init.stats);
+    }
+  });
 
   shell.onFinish((f: Finish) => {
     finished = true;
