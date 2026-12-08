@@ -12,29 +12,29 @@ A daily puzzle post: water runs from a spring to a village. Dam canals with sand
 
 ### Inspiration
 
-We wanted a daily puzzle that needs no explanation: water flows down, you block it. The twist is that every canal costs a different number of sandbags, so the first dry village is not always the best one. We built it for Reddit's daily habit, where a post is the game and the comments are the conversation.
+We wanted a daily puzzle that needs no explanation: water flows down, you block it. Every canal costs a different number of sandbags, so the first dry village is not always the best one. A Reddit post suits a daily habit, with the comments as the conversation.
 
 ### What it does
 
-Each day's post is a small map with a spring at the top, a village at the bottom and seven to ten canals between them. Tap a canal to lay a dam, tap again to lift it. A number on each canal says how many bags a dam there costs. Press Open sluice to test your dams. A leak costs nothing, so you can try again, but the first dry test ends the day. Your score is the bags you used against par, the least any dry set can cost. Three marks: on par, one or two over, or more.
+Each day's post is a small map: a spring at the top, a village at the bottom, seven to ten canals between. Tap a canal to lay a dam, tap again to lift it. A number on each canal is its cost in bags. Press Open sluice to test your dams. A leak costs nothing, so try again; the first dry test ends the day. Your score is bags used against par, the least any dry set can cost.
 
-When you finish, the post shows how many people played today, how you compare, and your streak. A "Share as a comment" button posts your result line to the thread.
+When you finish, the post shows how many people played today, piles of sandbags for how everyone did, how you compare, and your streak. A "Share as a comment" button posts your result line to the thread. With very few players it says you are one of the first.
 
 ### How we built it
 
-Stopgap is a Reddit Devvit Web app. The game is plain JavaScript on canvas in a pixel-art style, with a fixed 30-day set of maps made from a seed. A small Hono server on Devvit stores each player's result once per day in Redis, counts how everyone did, and keeps the streak. A scheduled task makes the daily post. The game runs inline at 390 by 512 pixels and works at 320 wide.
+Stopgap is a Devvit Web app. The game is plain JavaScript on canvas in a pixel-art style, with 30 maps made from a seed. A small Hono server stores each player's result once per day in Redis, counts how everyone did, and keeps the streak. A scheduled task makes the daily post. The game runs inline at 390 by 512 pixels and at 320 wide.
 
 ### Challenges
 
-Making par fair. We solved every map by trying every set of dams, and the generator turns down maps where a lazy habit, such as damming the cheapest canal on the route, lands on par. Fitting a readable game into a small inline frame was the other one: every tap target is at least 48 pixels and the smallest text is 22 pixels.
+Making par fair. We price every set of dams for each map, and the generator turns down maps where a lazy habit, such as damming the cheapest canal on the route, reaches par. Fitting a readable game into a small inline frame was the other: every tap target is at least 48 pixels and the smallest text is 22 pixels.
 
 ### What we learned
 
-Rules that fit in one sentence leave room for the decisions. Also, Devvit clears the browser's local storage on each app version, so the player's record has to live on the server.
+Rules that fit in one sentence leave room for decisions. Devvit clears local storage on each app version, so the player's record lives on the server.
 
 ### What's next
 
-Real players' dam choices on the "see everyone" screen instead of sample players, a weekly board, and maps made by moderators.
+Showing which canals real players dammed first, a weekly board, and maps made by moderators.
 
 ## Built with
 

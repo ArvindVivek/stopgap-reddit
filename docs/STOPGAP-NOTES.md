@@ -88,7 +88,11 @@ Words inside the map and inside the result's picture are not counted.
 
 22 px, everywhere. The audit measures the lower-case letters at 9.9 px. Cost numerals are 33 px, the headline is 33 px bold and the score is 44 px. The face joins f and i into one shape that reads as another letter, so those joins are switched off. Its 5 reads as an S, so each 5 is a small picture of a 5 the size of the face's own numeral: 10 by 14 px in a sentence, 22 by 28 px on the score.
 
-## What the prototype fakes
+## What the prototype faked (superseded in the Reddit app)
+
+In the Reddit app the sample players, the "See everyone" screen and Copy are gone. The result screen draws piles from the server's real mark counts (on par, 1 or 2 over, more), or says "You're one of the first to play today" under three players. `logic.js` still holds the sample-player code, which only its own test uses.
+
+### The prototype as it was
 
 - Other players. Each day has 48 sample players made from the day's seed, with two-word names in the town's voice. Some know a cheapest set, some dam a plain line, some plug leaks as they come. The result and the shared screen both say "sample players". The player's own result is counted into the pile it belongs to, so "You" always stands over at least one sack, and the board says "48 sample players and you".
 - The day comes from the address, not the calendar. Day 30 wraps to day 1.
