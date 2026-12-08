@@ -51,6 +51,7 @@ No, N/A.
 - App page: https://developers.reddit.com/apps/stopgap-daily (version 0.0.5)
 - Test subreddit: https://www.reddit.com/r/stopgap_daily_dev
 - Test post: https://www.reddit.com/r/stopgap_daily_dev/comments/1yfq6n1
+- Source: https://github.com/ArvindVivek/stopgap-reddit (public)
 
 **Video demo link:** your YouTube link for `docs/media/demo.mp4` (title and description in `docs/media/YOUTUBE.md`).
 
