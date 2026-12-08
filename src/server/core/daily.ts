@@ -149,16 +149,18 @@ async function viewOf(deps: Deps, viewer: Viewer, day: number, variant: string) 
 
 /** Day, viewer, saved record, and the default variant's stats once the viewer has finished it. */
 export async function init(deps: Deps, day: number, viewer: Viewer): Promise<InitResponse> {
-  if (!viewer) return { day, username: null, record: {}, stats: null };
-  const [rawRecord, { result, streak }] = await Promise.all([
+  if (!viewer) return { day, username: null, record: {}, stats: null, commented: false };
+  const [rawRecord, { result, streak }, commentedAs] = await Promise.all([
     deps.redis.hGet(k.user(viewer.userId), 'record'),
     viewOf(deps, viewer, day, DEFAULT_VARIANT),
+    deps.redis.hGet(k.comment(day), viewer.userId),
   ]);
   return {
     day,
     username: viewer.username,
     record: parse<PlayerRecord>(rawRecord) ?? {},
     stats: result ? await dayStats(deps, day, DEFAULT_VARIANT, result, true, streak) : null,
+    commented: !!commentedAs,
   };
 }
 

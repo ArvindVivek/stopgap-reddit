@@ -201,6 +201,15 @@ describe('comment', () => {
     expect(await comment(deps, alice, 't3_p', 1, { text: 'again' })).toMatchObject({ ok: false, code: 'conflict' });
     expect(platform.log.comments).toEqual([{ postId: 't3_p', text: 'Stopgap #1: 4 bags, par 4' }]);
   });
+  it('init says whether the viewer already shared, so a reload shows Shared', async () => {
+    const { deps } = fakeDeps('2026-12-08');
+    await done(deps, alice, 1, { day: 1, score: 2, mark: 3 });
+    expect((await init(deps, 1, alice)).commented).toBe(false);
+    await comment(deps, alice, 't3_p', 1, { text: 'Stopgap #1: 4 bags, par 4' });
+    expect((await init(deps, 1, alice)).commented).toBe(true);
+    expect((await init(deps, 1, bob)).commented).toBe(false);
+    expect((await init(deps, 1, null)).commented).toBe(false);
+  });
   it('finishing any variant unlocks the comment', async () => {
     const { deps } = fakeDeps('2026-12-08');
     await done(deps, alice, 1, { day: 1, score: 2, mark: 3, variant: '4' });

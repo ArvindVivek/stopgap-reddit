@@ -42,7 +42,7 @@ export function mountGame(shell: Shell, _core: CoreApi): void {
   let stats: Stats | null = null;
   let share: string | null = null;
   let finished = !!shell.init?.stats;
-  let shared = false;
+  let shared = !!shell.init?.commented;
   const narrow = () => frame.dataset.w === '320';
 
   const key = document.createElement('button');

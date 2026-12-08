@@ -84,6 +84,7 @@ test('a finished day reopens on its result after a reload, even with the browser
   await page.goto(URL);
   await page.waitForSelector('body:not(.booting)');
   await playToResult(page);
+  await page.waitForTimeout(900); // the bag count ticks up for 600 ms
   const headline = await page.locator('#headline').textContent();
   const bags = await page.locator('#bagsN').textContent();
   // The record reaches the server shortly after the finish; localStorage is then wiped, as a new app version does.
@@ -95,8 +96,16 @@ test('a finished day reopens on its result after a reload, even with the browser
   await expect(page.locator('#headline')).toHaveText(headline ?? '');
   await expect(page.locator('#bagsN')).toHaveText(bags ?? '');
   await expect(page.locator('.pile')).toHaveCount(3);
-  await expect(page.locator('#share')).toBeVisible();
+  await expect(page.locator('#share')).toHaveText('Share as a comment');
+  // Share it, reload again: the server says it is shared, so the key is a disabled "Shared", never "Try again".
+  await page.click('#share');
+  await expect(page.locator('#share')).toHaveText('Shared');
+  await page.reload();
+  await page.waitForSelector('#frame.v-result');
+  await expect(page.locator('#share')).toHaveText('Shared');
+  await expect(page.locator('#share')).toBeDisabled();
   await expect(page.locator('#main')).toHaveText('Next day');
+  expect(calls.comment).toHaveLength(1);
   await page.screenshot({ path: info.outputPath('reload.png') });
   await noOverflow(page);
   // Reopening is not a second finish: nothing more is reported.

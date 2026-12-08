@@ -24,6 +24,7 @@ export async function mockApi(page: Page, opts: MockOptions = {}): Promise<Calls
   // What the server remembers between loads of the page, as the real one does.
   let record: Record<string, unknown> = {};
   let finished = false;
+  let commented = false;
   const json = (route: Route, body: unknown, status = 200) =>
     route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
@@ -33,7 +34,7 @@ export async function mockApi(page: Page, opts: MockOptions = {}): Promise<Calls
     if (down) return json(route, { ok: false, error: 'down' }, 500);
     switch (url.pathname) {
       case '/api/init': {
-        const init: InitResponse = { day: DAY, username, record, stats: finished ? { ...STATS, players: players + 1 } : null };
+        const init: InitResponse = { day: DAY, username, record, stats: finished ? { ...STATS, players: players + 1 } : null, commented };
         return json(route, init);
       }
       case '/api/store':
@@ -50,6 +51,7 @@ export async function mockApi(page: Page, opts: MockOptions = {}): Promise<Calls
       case '/api/comment':
         if (!username) return json(route, { ok: false, code: 'login', error: 'login' }, 401);
         calls.comment.push(JSON.parse(body ?? 'null'));
+        commented = true;
         return json(route, { ok: true, commentId: 't1_mock' });
       default:
         return json(route, { ok: false, error: 'not found' }, 404);

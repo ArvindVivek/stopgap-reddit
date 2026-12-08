@@ -33,6 +33,8 @@ export type InitResponse = {
   /** {} when logged out or new. */
   record: PlayerRecord;
   stats: Stats | null;
+  /** True once the viewer has shared this day as a comment (or is doing so right now). */
+  commented: boolean;
 };
 
 /** GET /api/stats?day=N&variant=V */
