@@ -53,7 +53,7 @@ describe('post to day binding', () => {
     const b = await ensureDailyPost(deps, 3);
     expect(a).toEqual({ postId: 't3_post1', created: true });
     expect(b).toEqual({ postId: 't3_post1', created: false });
-    expect(platform.log.posts).toEqual([{ title: "Stopgap #3: dam the water with the fewest bags", day: 3 }]);
+    expect(platform.log.posts).toEqual([{ title: "Stopgap #3: keep the village dry", day: 3 }]);
   });
 });
 

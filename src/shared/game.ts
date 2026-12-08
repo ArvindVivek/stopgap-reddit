@@ -21,7 +21,7 @@ export const GAME: GameConfig = {
   lowerScoreIsBetter: true,
   // Ten canals at three bags each is the most a day can cost.
   maxScore: 30,
-  postTitle: (day) => `Stopgap #${day}: dam the water with the fewest bags`,
+  postTitle: (day) => `Stopgap #${day}: keep the village dry`,
   textFallback: (day) =>
     `Stopgap #${day}. Water runs from the spring to the village. Dam canals with sandbags, each canal has a price, and keep the village dry with the fewest bags. Open this post in the Reddit app or on reddit.com to play.`,
 };
