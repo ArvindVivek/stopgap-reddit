@@ -70,7 +70,10 @@ html, body { background: #84c669 radial-gradient(rgba(63, 38, 49, 0.07) 1.5px, t
   background: var(--wood); color: var(--ink); box-shadow: var(--edge), inset 0 -4px 0 var(--post); text-align: left; }
 .level .nm { font: 700 33px/40px "Pixelify Sans", monospace; }
 .level .sz { font: 400 22px/24px "Pixelify Sans", monospace; text-align: right; }
-.level.pick { background: var(--sack); box-shadow: var(--edge), inset 0 2px 0 #ffe7a6, inset 0 -6px 0 var(--shade); }
+/* The lit level: sack yellow like the main button, with a dark bar on its left edge, so it reads as chosen without color alone.
+   #frame in the selector keeps it above the plain plank's rule. */
+#frame .level.pick { background: var(--sack); box-shadow: var(--edge), inset 0 2px 0 #ffe7a6, inset 0 -6px 0 var(--shade), inset 10px 0 0 var(--ink); padding-left: 24px; }
+#frame[data-w="320"] .level.pick { padding-left: 22px; }
 .level.got .sz { font-weight: 700; }
 #frame[data-w="320"] .level { height: 72px; padding: 0 12px; }
 

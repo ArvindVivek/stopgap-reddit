@@ -70,10 +70,17 @@ test('the level screen offers Easy, Medium and Hard with their sizes, Medium lit
   await expect(page.locator('.level .sz')).toHaveText(['6-7 canals', '7-10 canals', '10 canals']);
   await expect(page.locator('.level.pick .nm')).toHaveText('Medium');
   await expect(page.locator('#main')).toHaveText('Play Medium');
+  // The lit level looks lit: sack yellow with a dark bar on its edge; the others are plain wood.
+  const look = await page.locator('.level').evaluateAll((els) => els.map((e) => ({ bg: getComputedStyle(e).backgroundColor, shadow: getComputedStyle(e).boxShadow })));
+  expect(look.map((l) => l.bg)).toEqual(['rgb(234, 165, 108)', 'rgb(253, 190, 83)', 'rgb(234, 165, 108)']);
+  expect(look[1]?.shadow).toMatch(/10px 0px 0px 0px inset/);
+  expect(look[0]?.shadow).not.toMatch(/10px 0px 0px 0px inset/);
   await page.screenshot({ path: info.outputPath('levels.png') });
   await noOverflow(page);
   await page.click('.level[data-level="easy"]');
   await expect(page.locator('.level.pick .nm')).toHaveText('Easy');
+  expect(await page.locator('.level.pick').evaluate((e) => getComputedStyle(e).backgroundColor)).toBe('rgb(253, 190, 83)');
+  expect(await page.locator('.level[data-level="medium"]').evaluate((e) => getComputedStyle(e).backgroundColor)).toBe('rgb(234, 165, 108)');
   await expect(page.locator('#main')).toHaveText('Play Easy');
   await page.click('.level[data-level="hard"]');
   await expect(page.locator('#main')).toHaveText('Play Hard');
