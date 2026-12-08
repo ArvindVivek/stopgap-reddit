@@ -88,6 +88,10 @@ Words inside the map and inside the result's picture are not counted.
 
 22 px, everywhere. The audit measures the lower-case letters at 9.9 px. Cost numerals are 33 px, the headline is 33 px bold and the score is 44 px. The face joins f and i into one shape that reads as another letter, so those joins are switched off. Its 5 reads as an S, so each 5 is a small picture of a 5 the size of the face's own numeral: 10 by 14 px in a sentence, 22 by 28 px on the score.
 
+## Levels (Reddit app)
+
+Every post offers three puzzles, each its own `variant` to the server with its own stats, today record, reload restore and practice days. Medium is the week table above, unchanged. Easy draws 6 or 7 canals, par 3 or 4, plain lines may well be par. Hard is Sunday's map every day: 10 canals, par 5 or 6, decoys one bag over par. Each level has 30 seeded days with exact par; `tests/game/stopgap.test.cjs` checks all 90 maps. Hard has only two kinds of map (10 canals, par 5 or 6), so it does not demand a different pair of numbers each day. The level name leads the goal line, which makes the Play screen 17 words, one over the old budget.
+
 ## What the prototype faked (superseded in the Reddit app)
 
 In the Reddit app the sample players, the "See everyone" screen and Copy are gone. The result screen draws piles from the server's real mark counts (on par, 1 or 2 over, more), or says "You're one of the first to play today" under three players. `logic.js` still holds the sample-player code, which only its own test uses.
