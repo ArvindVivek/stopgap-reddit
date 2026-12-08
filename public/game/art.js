@@ -201,8 +201,8 @@
   function flag(g, x, top) { stamp(g, FLAG, x - 1, top - 8); }
 
   // Everything that changes: the sluice gate, the water at time v.p of the flood v.flow, a wet village,
-  // the houses and their flags, the dots and the drop of a leak, and the canal marked on the shared screen.
-  //   v = { flow, p, village, leak, flags, most, tick }
+  // the houses and their flags, and the dots and the drop of a leak.
+  //   v = { flow, p, village, leak, flags, tick }
   function wet(canvas, lay, spec, v) {
     var g = fit(canvas, lay.w, lay.h), a = small(lay), neck = pondH(a) - 1, i;
     g.clearRect(0, 0, canvas.width, canvas.height);
@@ -242,7 +242,6 @@
       var last = a.canals[v.leak[v.leak.length - 1]];
       stamp(g, DROP, last.x1 - 3, last.y1 + 2);
     }
-    if (v.most >= 0 && a.canals[v.most]) { dots(g, a.canals[v.most]); }
   }
 
   // The village of the result: the street, the four houses and a flag on each dry one.

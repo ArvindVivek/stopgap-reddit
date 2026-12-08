@@ -37,9 +37,6 @@
     </div>
   </section>
 
-  <!-- the shared screen's one sentence -->
-  <p id="said" class="paper" hidden>Sample players first left this canal open.</p>
-
   <!-- the map: spring at the top, village at the bottom, canals between -->
   <div id="board" data-board>
     <canvas id="map" aria-hidden="true"></canvas>
@@ -49,11 +46,11 @@
     <div id="canals"></div>
   </div>
 
-  <!-- the result's picture: the village with its flags, and piles of sandbags for the sample players -->
+  <!-- the result's picture: the village with its flags, and piles of sandbags for the day's real players (shown once the server answers) -->
   <div id="chart" data-board hidden>
     <canvas id="town" aria-hidden="true"></canvas>
-    <div id="piles" class="paper">
-      <p id="cap">48 sample players</p>
+    <div id="piles" class="paper" hidden>
+      <p id="cap"></p>
       <div id="cols"></div>
     </div>
   </div>
@@ -61,11 +58,8 @@
   <!-- a free strip for hints and for the reason a tap was turned away -->
   <p id="strip"></p>
 
-  <p id="thread" class="paper" hidden>Which dam turned out not to be needed?</p>
-
   <footer id="foot">
     <button type="button" id="main" class="dull" data-main>Tap a canal</button>
-    <button type="button" id="copy" class="key" hidden>Copy</button>
   </footer>
 </main>
 </body>

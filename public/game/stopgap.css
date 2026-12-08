@@ -41,12 +41,10 @@ body { background: #4a8f4b; }
 
 /* ---- the map ---- */
 #board { position: absolute; left: 0; right: 0; top: 112px; height: 296px; }
-#frame.v-shared #board { top: 110px; height: 272px; }
 #map, #wet { position: absolute; left: 0; top: 0; }
 #par, #count { position: absolute; top: 4px; height: 32px; padding: 0 8px; line-height: 28px; }
 #par { left: 6px; }
 #count { right: 6px; }
-#frame.v-shared #par, #frame.v-shared #count { top: 2px; }
 /* a canal's tap target, with its cost on a plate at the middle of the canal */
 .canal { position: absolute; width: var(--tap); height: var(--tap); background: none; display: grid; place-items: center; }
 .tag { position: relative; display: block; width: 32px; height: 32px; background: var(--cream); box-shadow: var(--edge);
@@ -61,10 +59,7 @@ body { background: #4a8f4b; }
 .canal[data-way="l"] .tag::after { right: 100%; top: 50%; width: 14px; height: 22px; margin: -11px 2px 0 0; background-image: var(--head-l); }
 .canal[data-way="d"] .tag::after { top: 100%; left: 50%; width: 22px; height: 14px; margin: 2px 0 0 -11px; background-image: var(--head-d); }
 .canal.dam[data-way="d"] .tag::after { margin-top: 0; }
-#frame.v-shared .canal, #frame.over .canal { pointer-events: none; }
-/* the shared screen: the canal most often first left open keeps its plate or its dam, and wears a white ring */
-.canal.most::before { content: ""; position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px;
-  border: 4px solid #ffffff; box-shadow: 0 0 0 2px var(--ink); pointer-events: none; }
+#frame.over .canal { pointer-events: none; }
 
 /* ---- the free strip: hints, and the reason a tap was turned away ---- */
 #strip { position: absolute; left: 8px; right: 8px; top: 412px; height: 30px; text-align: center; white-space: nowrap; }
@@ -79,7 +74,6 @@ body { background: #4a8f4b; }
 #main::before { left: 24px; }
 #main::after { right: 24px; }
 #main.dull { background: var(--stone); box-shadow: var(--edge); line-height: 54px; }
-#copy { flex: none; width: 88px; height: 48px; }
 #frame[data-w="320"].v-result #main { font-size: 22px; }
 
 /* ---- the result: a notice with the headline and the bags, then the village and the piles ---- */
@@ -102,18 +96,16 @@ body { background: #4a8f4b; }
 #chart { position: absolute; left: 0; right: 0; top: 154px; height: 284px; }
 #town { position: absolute; left: 0; top: 0; }
 #piles { position: absolute; left: 8px; right: 8px; top: 98px; height: 186px; }
-#cap { height: 26px; padding-top: 2px; text-align: center; }
-#cols { position: absolute; left: 6px; right: 6px; bottom: 2px; height: 156px; display: flex; justify-content: space-around; align-items: flex-end; }
-.pile { display: flex; flex-direction: column; align-items: center; width: 52px; }
+#cap { height: 48px; padding: 0 6px; line-height: 24px; text-align: center; text-wrap: balance; }
+#piles.few { display: grid; place-items: center; height: 80px; top: 120px; }
+#piles.few #cap { height: auto; }
+#cols { position: absolute; left: 6px; right: 6px; bottom: 2px; height: 134px; display: flex; justify-content: space-around; align-items: flex-end; }
+.pile { display: flex; flex-direction: column; align-items: center; width: 100px; }
 .pile .you { height: 24px; padding: 0 4px; margin-bottom: 4px; line-height: 22px; font-weight: 700; background: var(--sack); box-shadow: var(--edge); }
 .pile .n { height: 24px; line-height: 24px; }
 .pile .stack { width: 30px; background: var(--sack-spr) 0 0 / 30px 12px repeat-y; image-rendering: pixelated; }
 .pile .lab { height: 26px; line-height: 26px; }
 .pile.par .lab { font-weight: 700; }
-
-/* ---- the shared screen ---- */
-#said { position: absolute; left: 8px; right: 8px; top: 56px; height: 50px; padding: 1px 6px; text-align: center; text-wrap: balance; }
-#thread { position: absolute; left: 8px; right: 8px; top: 386px; height: 50px; padding: 1px 6px; text-align: center; text-wrap: balance; }
 
 /* ---- words that rise from a dam that held ---- */
 .held { padding: 0 4px; font: 700 22px/22px "Pixelify Sans", monospace; color: var(--ink); background: var(--cream); box-shadow: var(--edge); }

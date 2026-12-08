@@ -12,12 +12,14 @@ export type MockOptions = {
   username?: string | null;
   /** Answer /api/init with a server error, as when Reddit is slow or down. */
   down?: boolean;
+  /** Players the server already counted before this one finishes. Default 12. */
+  players?: number;
 };
 
 export type Calls = { done: unknown[]; comment: unknown[]; store: unknown[] };
 
 export async function mockApi(page: Page, opts: MockOptions = {}): Promise<Calls> {
-  const { username = 'alice', down = false } = opts;
+  const { username = 'alice', down = false, players = STATS.players } = opts;
   const calls: Calls = { done: [], comment: [], store: [] };
   const json = (route: Route, body: unknown, status = 200) =>
     route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -28,7 +30,7 @@ export async function mockApi(page: Page, opts: MockOptions = {}): Promise<Calls
     if (down) return json(route, { ok: false, error: 'down' }, 500);
     switch (url.pathname) {
       case '/api/init': {
-        const init: InitResponse = { day: DAY, username, record: username ? {} : null, stats: STATS, result: null, commented: false };
+        const init: InitResponse = { day: DAY, username, record: username ? {} : null, stats: { ...STATS, players }, result: null, commented: false };
         return json(route, init);
       }
       case '/api/store':
@@ -37,7 +39,7 @@ export async function mockApi(page: Page, opts: MockOptions = {}): Promise<Calls
       case '/api/done': {
         const sent = JSON.parse(body ?? 'null') as { score: number; mark: 1 | 2 | 3 };
         calls.done.push(sent);
-        const res: DoneResponse = { stats: { ...STATS, players: STATS.players + 1 }, result: { score: sent.score, mark: sent.mark }, recorded: true };
+        const res: DoneResponse = { stats: { ...STATS, players: players + 1 }, result: { score: sent.score, mark: sent.mark }, recorded: true };
         return json(route, res);
       }
       case '/api/comment':

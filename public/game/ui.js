@@ -7,15 +7,14 @@
   var W = frame.getAttribute('data-w') === '320' || frame.clientWidth < 360 ? 320 : 390;
   var PLACE = ['place1', 'place2', 'place3'], GAP = 240, HOUSES = 4, PARTY = 2800;
   // One verb for one move everywhere: tap a canal, open the sluice.
-  var LABELS = { first: 'Tap a canal', open: 'Open sluice', add: 'Add a dam', flow: 'Sluice open', dry: 'Village dry', see: 'See everyone', next: 'Next day' };
+  var LABELS = { first: 'Tap a canal', open: 'Open sluice', add: 'Add a dam', flow: 'Sluice open', dry: 'Village dry', next: 'Next day' };
   var HINTS = { leak: 'Leak! Follow the dots.', arrows: 'Arrows run one way.', lift: 'Tap again to lift', over: 'Over par: lift a dam', first: 'Tap a canal first', change: 'Change a dam first' };
-  var SPREAD = ['Par', '+1', '+2', '+3', '4+'];
 
   // busy: 'flood' while the water runs, 'win' while the flags go up. leak: the way the water came, kept until a dam changes.
   // deaf: the rest of the turn in which the result arrived, so the tap that skipped the flags does nothing else.
   var state = { day: Core.day(L.DAYS), game: null, view: 'play', practice: false, inTut: false, tutor: null, tutStep: 0, tutLeak: false, tutDone: false,
     last: null, saved: null, lay: null, flow: null, p: 0, hits: {}, leak: null, village: false, flags: 0, busy: false, deaf: false, moved: false,
-    lifted: !!Core.store.get(SLUG + ':lifted', false), said: '', tick: 0, most: -1, timers: {} };
+    lifted: !!Core.store.get(SLUG + ':lifted', false), said: '', tick: 0, crowd: null, timers: {} };
 
   Core.audit.defaults = { minText: 22 };      // this face has small lower-case letters: nothing is set under 22 px
   Core.sound.load(window.SOUNDS);
@@ -68,13 +67,12 @@
   function drawWet() {
     if (!state.lay) return;
     Art.wet($('wet'), state.lay, spec(), { flow: state.flow, p: state.p, village: state.village, leak: state.leak, flags: state.flags,
-      most: state.most, tick: state.tick });
+      tick: state.tick });
   }
   // What the main button says and whether it is live. A flat button says what to do first, and "why" is its answer to a tap.
   function mainNow() {
     var g = state.game;
-    if (state.view === 'result') return { label: LABELS.see, live: true };
-    if (state.view === 'shared') return { label: LABELS.next, live: true };
+    if (state.view === 'result') return { label: LABELS.next, live: true };
     if (state.busy === 'flood') return { label: LABELS.flow, live: false, why: '' };
     if (g.phase !== 'plan') return { label: LABELS.dry, live: false, why: '' };
     if (!g.bags) return { label: LABELS.first, live: false, why: HINTS.first };
@@ -105,13 +103,12 @@
   // Everything on screen, from the state.
   function paint() {
     var g = state.game, s = spec(), v = state.view, m = mainNow(), main = $('main'), text = hintNow(), strip = $('strip'), i, b, plate;
-    frame.classList.toggle('v-result', v === 'result'); frame.classList.toggle('v-shared', v === 'shared');
+    frame.classList.toggle('v-result', v === 'result');
     frame.classList.toggle('over', g.phase !== 'plan');
     put($('day'), '#' + state.day);
     $('goal').hidden = $('strip').hidden = v !== 'play';
     $('board').hidden = v === 'result';
-    $('card').hidden = $('chart').hidden = $('copy').hidden = v !== 'result';
-    $('said').hidden = $('thread').hidden = v !== 'shared';
+    $('card').hidden = $('chart').hidden = v !== 'result';
     put($('par'), 'Par ' + s.par); put($('count'), 'Bags ' + g.bags);
     for (i = 0; (b = canalEl(i)); i++) { b.classList.toggle('dam', !!g.dams[i]); b.setAttribute('aria-pressed', g.dams[i] ? 'true' : 'false'); }
     main.textContent = m.label; main.classList.toggle('dull', !m.live);
@@ -131,18 +128,14 @@
     state.timers.said = Core.after(2000, function () { state.timers.said = null; state.said = ''; paint(); });
   }
   function show(view) {
-    state.view = view; state.most = -1;
+    state.view = view;
     if (view === 'result') drawResult();
-    else {
-      if (view === 'shared') { state.flow = L.flood(spec(), state.game.dams); state.p = state.flow.end; state.leak = null; }   // the water, held
-      buildCanals();
-    }
+    else buildCanals();
     paint();
-    if (view === 'shared') markMost();
   }
   function startDay(day) {
     calm();
-    state.day = day; state.game = L.createGame(day); state.practice = false; state.leak = null; state.moved = false; state.flags = 0;
+    state.day = day; state.game = L.createGame(day); state.practice = false; state.crowd = null; state.leak = null; state.moved = false; state.flags = 0;
     Art.land($('land'), W, day);
     show('play');
     Core.reportDay(day);
@@ -173,17 +166,15 @@
   }
   function tapMain(b) {
     var m = mainNow();
-    if (state.view === 'result') { Core.sound.play('button', { vol: 0.35, vary: 0.05 }); toShared(); return; }
-    if (state.view === 'shared') { Core.sound.play('button', { vol: 0.35, vary: 0.05 }); startDay(L.act(state.game, { type: 'next' }).day); return; }
+    if (state.view === 'result') {
+      // The rules take the finished day through their community step to the next day; no screen sits between.
+      Core.sound.play('button', { vol: 0.35, vary: 0.05 });
+      startDay(L.act(L.act(state.game, { type: 'community' }), { type: 'next' }).day);
+      return;
+    }
     if (state.busy === 'flood') { endFlood(false); return; }      // a tap hurries the water
     if (m.live) { openSluice(); return; }
     if (m.why) { say(m.why); Core.fx.shake(b, 4, 300, { steps: 4 }); }
-  }
-  function toShared() {
-    var next = L.act(state.game, { type: 'community' });
-    if (next === state.game && state.game.phase !== 'community') return;
-    state.game = next;
-    show('shared');
   }
   // The test: the rules settle it at once, and the water then shows what they found, a quarter of a canal at a time.
   function openSluice() {
@@ -276,44 +267,49 @@
     show('result');
   }
 
-  // ---- the result and the shared screen ----
+  // ---- the result ----
   // The result: the headline, the bags once and large with par beside them, the village with its flags,
-  // and a pile of sandbags for each score the sample players reached, with "You" over the player's own.
+  // and a pile of sandbags for each mark the day's real players earned, with "You" over the player's own.
+  // The numbers come from the server through window.StopgapUI.setStats; until they arrive the panel stays hidden.
+  var PILES = [{ mark: 3, lab: 'On par' }, { mark: 2, lab: '+1, +2' }, { mark: 1, lab: 'More' }];
+  // Under this many players a chart of piles would be nearly empty, so one sentence stands in for it.
+  var FEW_PLAYERS = 3;
+  var FIRST_LINE = 'You\'re one of the first to play today';
+  function drawPiles() {
+    var cr = state.crowd, box = $('piles'), cols = $('cols'), mark = L.summary(state.game).mark, most, you;
+    cols.innerHTML = '';
+    box.hidden = !cr || state.view !== 'result';
+    box.classList.toggle('few', !!cr && cr.players < FEW_PLAYERS);
+    if (box.hidden) return;
+    if (cr.players < FEW_PLAYERS) { put($('cap'), FIRST_LINE); return; }
+    put($('cap'), cr.line);
+    most = Math.max.apply(null, PILES.map(function (k) { return cr.counts[k.mark] || 0; }));
+    PILES.forEach(function (k) {
+      var n = cr.counts[k.mark] || 0, pile = document.createElement('div'), sacks = n && most ? Math.max(1, Math.round(n / most * 4)) : 0;
+      pile.className = 'pile' + (k.mark === 3 ? ' par' : '');
+      pile.innerHTML = (k.mark === mark ? '<span class="you">You</span>' : '') + '<span class="n"></span>' +
+        '<span class="stack" style="height:' + sacks * 12 + 'px"></span><span class="lab">' + k.lab + '</span>';
+      put(pile.querySelector('.n'), n);
+      cols.appendChild(pile);
+    });
+    you = cols.querySelector('.you');
+    if (you) Core.fx.pop(you, { steps: 3 });
+  }
   function drawResult() {
-    var sum = L.summary(state.game), c = L.community(state.game), cols = $('cols');
-    // The player stands on a pile too: their own result is counted in with the sample players who used as many bags.
-    var mine = c.spread.map(function (n, i) { return n + (i === c.youBucket ? 1 : 0); }), most = Math.max.apply(null, mine);
+    var sum = L.summary(state.game);
     $('headline').textContent = sum.headline;
     $('card').classList.toggle('best', sum.mark === 3);
     put($('bagsN'), '0', true);
     put($('parPlate'), 'par ' + sum.par, true);
     put($('over'), sum.overText); $('over').classList.toggle('par', sum.over <= 0);
-    $('copy').textContent = 'Copy';
-    put($('cap'), c.size + ' sample players and you');
     Art.town($('town'), W, L.layout(spec(), W), HOUSES);
-    cols.innerHTML = '';
-    mine.forEach(function (n, i) {
-      var pile = document.createElement('div'), sacks = n ? Math.max(1, Math.round(n / most * 6)) : 0;
-      pile.className = 'pile' + (i === 0 ? ' par' : '');
-      pile.innerHTML = (i === c.youBucket ? '<span class="you">You</span>' : '') + '<span class="n"></span>' +
-        '<span class="stack" style="height:' + sacks * 12 + 'px"></span><span class="lab">' + SPREAD[i] + '</span>';
-      put(pile.querySelector('.n'), n);
-      cols.appendChild(pile);
-    });
+    drawPiles();
     stop('count');
     state.timers.count = Core.fx.tween({ from: 0, to: sum.bags, ms: 600, tick: function (v) { put($('bagsN'), Math.round(v), true); } });
-    Core.fx.pop(cols.querySelector('.you'), { steps: 3 });
   }
-  // The shared screen: the canal most sample players first left open keeps its plate, or the player's own dam,
-  // and wears a white ring. The sentence over the map carries the count, so nothing is laid on top of the canal.
-  function markMost() {
-    var c = L.community(state.game), b = canalEl(c.leakiest.canal);
-    state.most = c.leakiest.canal;
-    put($('said'), c.leakiest.count + ' of ' + c.size + ' sample players first left this canal open.');
-    b.classList.add('most');
-    drawWet();
-    Core.fx.pop(b.firstChild, { steps: 3 });
-  }
+  // The shell hands over the day's real numbers: { players, counts: {1, 2, 3}, line }. They may arrive before or after
+  // the result is drawn, so the piles are drawn again when the result is showing.
+  window.StopgapUI = { setStats: function (cr) { state.crowd = cr; if (state.view === 'result' && state.game && state.game.phase === 'done') drawPiles(); } };
 
   // ---- the tutorial: a practice map of three canals. Watch one dam go down, lay one, then keep the village dry ----
   function openTutorial() {
@@ -362,11 +358,6 @@
     if (b.classList.contains('canal')) { tapCanal(b); return; }
     if (b.id === 'main') { tapMain(b); return; }
     if (b.id === 'sound') { soundKey(Core.sound.toggle()); Core.sound.play('button', { vol: 0.35, vary: 0.05 }); return; }
-    if (b.id === 'copy') {
-      Core.sound.play('button', { vol: 0.35, vary: 0.05 });
-      Core.copy(L.summary(state.game).shareLine).then(function (ok) { b.textContent = ok ? 'Copied' : 'Failed'; });
-      return;
-    }
     if (b.id === 'help') {
       if (state.inTut) return;
       if (state.busy === 'flood') endFlood(true);
@@ -394,8 +385,7 @@
     if (Core.wantsTutorial(SLUG)) { openTutorial(); return; }
     startDay(state.day);
     if (demo === 'play') playScript(false);
-    if (demo === 'result' || demo === 'community') playScript(true);
-    if (demo === 'community') toShared();
+    if (demo === 'result') playScript(true);
     if (demo === 'selftest') selftest();
   }
   Promise.all([Core.ready, Art.ready]).then(open);
@@ -409,7 +399,7 @@
       // The words inside a thing against the room it has: a button does not grow a scroll width for a label that runs past it.
       function fits(el) { var r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().width / Core.scale() <= el.clientWidth + 0.5; }
       function flat() { return $('main').classList.contains('dull'); }
-      function no5() { ['day', 'par', 'count', 'card', 'chart', 'said'].forEach(function (id) { expect($(id).textContent.indexOf('5') < 0, 'a 5 in #' + id + ' is left to the face, which draws it as an S'); }); }
+      function no5() { ['day', 'par', 'count', 'card', 'chart'].forEach(function (id) { expect($(id).textContent.indexOf('5') < 0, 'a 5 in #' + id + ' is left to the face, which draws it as an S'); }); }
       var day0 = state.day, sp = L.daySpec(day0), sc = L.script(day0), cut = 0, tut;
       while (sc[cut].type === 'toggle') cut++;
       var pre = sc.slice(0, cut).map(function (a) { return a.canal; }), fix = sc[cut + 1].canal;
@@ -492,8 +482,15 @@
         expect(state.view === 'result' && state.game.phase === 'done', 'two quick taps did not stop on the result: ' + state.view);
         expect(shown($('bagsN')) === String(sum.bags) && shown($('over')) === sum.overText && shown($('parPlate')) === 'par ' + sum.par, 'the score, par or over-par line is wrong');
         expect($('headline').textContent === sum.headline && sum.mark === L.mark(sum.over) && sum.over === sum.bags - sp.par, 'the headline or the mark is wrong');
-        expect(frame.querySelectorAll('.pile .you').length === 1 && $('cols').children[Math.min(4, sum.over)].querySelector('.you'), 'the player is not over their own pile');
-        expect($('cols').children[Math.min(4, sum.over)].querySelector('.stack').offsetHeight >= 12 && +shown($('cols').children[Math.min(4, sum.over)].querySelector('.n')) >= 1, 'the player stands over no sacks');
+        expect($('piles').hidden && !$('cols').children.length, 'the piles show before any real numbers have arrived');
+        window.StopgapUI.setStats({ players: 20, counts: { 1: 3, 2: 7, 3: 10 }, line: '20 played today' });
+        var own = $('cols').children[3 - sum.mark];
+        expect(!$('piles').hidden && $('cols').children.length === 3 && frame.querySelectorAll('.pile .you').length === 1 && own && own.querySelector('.you'), 'the player is not over their own pile');
+        expect(own.querySelector('.stack').offsetHeight >= 12 && +shown(own.querySelector('.n')) >= 1, 'the player stands over no sacks');
+        expect(shown($('cap')) === '20 played today' && Core.lines($('cap')) <= 2, 'the real count is not on the panel');
+        window.StopgapUI.setStats({ players: 1, counts: { 1: 0, 2: 0, 3: 1 }, line: 'x' });
+        expect(!$('piles').hidden && !$('cols').children.length && shown($('cap')) === FIRST_LINE, 'a day with one player does not say so');
+        window.StopgapUI.setStats({ players: 20, counts: { 1: 3, 2: 7, 3: 10 }, line: '20 played today' });
         expect($('headline').offsetWidth + (sum.mark === 3 ? 56 : 0) <= $('card').clientWidth && fits($('score')) && fits($('main')), 'the result does not fit its card');
         no5();
         return Core.wait(30).then(function () { clean({ words: 24 }); });
@@ -504,30 +501,6 @@
         expect(frame.querySelector('.tut') && state.practice && canalEl(0).classList.contains('dam'), 'the practice map did not answer once the day was over');
         frame.querySelector('.tut-skip').click();
         expect(!frame.querySelector('.tut') && state.view === 'result' && shown($('bagsN')) === score && !$('card').hidden, 'help did not give the result back');
-        clean({ words: 24 });
-      });
-      step('copy', function () {
-        $('copy').click();
-        return Core.wait(80).then(function () {
-          var t = $('copy').textContent;
-          expect((t === 'Copied' || t === 'Failed') && fits($('copy')), 'the copy button says: ' + t);
-          clean({ words: 24 });
-        });
-      });
-      step('shared screen', function () {
-        var c = L.community(state.game), m = c.leakiest.canal, b, ring, t, i;
-        $('main').click();
-        b = canalEl(m); ring = Core.box(b);
-        expect(state.view === 'shared' && shown($('said')) === c.leakiest.count + ' of ' + c.size + ' sample players first left this canal open.', 'the shared screen or its count is wrong');
-        expect(!$('said').hidden && !$('thread').hidden && b.classList.contains('most'), 'the sentence, the thread line or the mark is missing');
-        expect(window.getComputedStyle(b.firstChild).visibility === 'visible' && b.textContent === String(sp.canals[m].w), 'the marked canal lost its plate or its dam');
-        for (i = 0; canalEl(i); i++) {            // the ring is 52 px across with its outline: it must not reach another plate
-          if (i === m) continue;
-          t = Core.box(canalEl(i).firstChild);
-          expect(Math.abs(t.cx - ring.cx) >= t.w / 2 + 26 || Math.abs(t.cy - ring.cy) >= t.h / 2 + 26, 'the ring touches the plate of canal ' + i);
-        }
-        expect(Core.lines($('said')) === 2 && Core.lines($('thread')) <= 2 && $('main').textContent === LABELS.next, 'a sentence folds past two lines');
-        no5();
         clean({ words: 24 });
       });
       step('next day', function () {

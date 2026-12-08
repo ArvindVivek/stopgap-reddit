@@ -35,7 +35,7 @@ async function noOverflow(page: Page) {
   expect(w.scroll).toBeLessThanOrEqual(w.inner);
 }
 
-test('a full day ends on the stats line and shares as a comment', async ({ page }, info) => {
+test('a full day ends on real numbers, shares as a comment, and moves to the next day', async ({ page }, info) => {
   const errors = watch(page);
   const calls = await mockApi(page);
   await page.goto(URL);
@@ -46,41 +46,57 @@ test('a full day ends on the stats line and shares as a comment', async ({ page 
 
   await playToResult(page);
   await expect(page.locator('#headline')).not.toBeEmpty();
-  await expect(page.locator('#bagsN')).not.toBeEmpty();
-  await page.screenshot({ path: info.outputPath('result.png') });
-  await noOverflow(page);
   expect(calls.done).toHaveLength(1);
-
-  await page.click('#main');
-  await page.waitForSelector('#frame.v-shared');
   const narrow = (page.viewportSize()?.width ?? 390) <= 320;
-  await expect(page.locator('#thread')).toHaveText(`13 played today · ${narrow ? '' : 'you did '}better than 80% · streak 3`);
-  // Two lines at most, so the line never runs under the buttons below it.
-  const lines = await page.locator('#thread').evaluate((el) => Math.round(el.scrollHeight / parseFloat(getComputedStyle(el).lineHeight)));
+  const cap = page.locator('#cap');
+  await expect(cap).toHaveText(`13 played today \u00b7 ${narrow ? '' : 'you did '}better than 80% \u00b7 streak 3`);
+  // Two lines at most, so the caption never runs into the piles.
+  const lines = await cap.evaluate((el) => Math.round(el.scrollHeight / parseFloat(getComputedStyle(el).lineHeight)));
   expect(lines).toBeLessThanOrEqual(2);
+  // Three piles from the server's mark counts (10, 2 and 1 after this player), and "You" over the par pile.
+  await expect(page.locator('.pile')).toHaveCount(3);
+  await expect(page.locator('.pile .n')).toHaveText(['6', '4', '2']);
+  await expect(page.locator('.pile').nth(0).locator('.you')).toHaveCount(1);
+  await expect(page.locator('body')).not.toContainText(/sample players/i);
+  await expect(page.locator('#main')).toHaveText('Next day');
+  await expect(page.locator('#copy')).toHaveCount(0);
   const share = page.locator('#share');
   await expect(share).toBeVisible();
   await expect(share).toHaveText('Share as a comment');
-  await page.screenshot({ path: info.outputPath('shared.png') });
+  await page.screenshot({ path: info.outputPath('result.png') });
   await noOverflow(page);
 
   await share.click();
   await expect(share).toHaveText('Shared');
   expect(calls.comment).toHaveLength(1);
   expect((calls.comment[0] as { text: string }).text).toMatch(/^Stopgap #3: \d+ bags, par \d+/);
-  await page.screenshot({ path: info.outputPath('shared-after.png') });
+  await page.screenshot({ path: info.outputPath('shared.png') });
+
+  await page.click('#main');
+  await expect(page.locator('#day')).toHaveText(`#${DAY + 1}`);
+  await expect(share).toBeHidden();
   expect(errors).toEqual([]);
 });
 
-test('logged out: the game plays, and the shared screen asks for a login', async ({ page }, info) => {
+test('with only a couple of real players the panel says so instead of drawing piles', async ({ page }, info) => {
+  await mockApi(page, { players: 1 });
+  await page.goto(URL);
+  await page.waitForSelector('body:not(.booting)');
+  await playToResult(page);
+  await expect(page.locator('#cap')).toHaveText("You're one of the first to play today");
+  await expect(page.locator('.pile')).toHaveCount(0);
+  await expect(page.locator('#share')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('first.png') });
+  await noOverflow(page);
+});
+
+test('logged out: the game plays, and the result asks for a login', async ({ page }, info) => {
   const errors = watch(page);
   await mockApi(page, { username: null });
   await page.goto(URL);
   await page.waitForSelector('body:not(.booting)');
   await playToResult(page);
-  await page.click('#main');
-  await page.waitForSelector('#frame.v-shared');
-  await expect(page.locator('#thread')).toContainText('Log in to keep your streak');
+  await expect(page.locator('#cap')).toContainText('Log in to keep your streak');
   await expect(page.locator('#share')).toHaveText('Log in');
   await page.screenshot({ path: info.outputPath('logged-out.png') });
   await noOverflow(page);
@@ -88,16 +104,17 @@ test('logged out: the game plays, and the shared screen asks for a login', async
   expect(errors.filter((e) => !/showLoginPrompt|Failed to load resource/.test(e))).toEqual([]);
 });
 
-test('the server is down: the game still plays from local state', async ({ page }, info) => {
+test('the server is down: the game still plays from local state, with no made-up numbers', async ({ page }, info) => {
   await mockApi(page, { down: true });
   await page.goto(URL);
   await page.waitForSelector('body:not(.booting)');
   await playToResult(page);
   await expect(page.locator('#headline')).not.toBeEmpty();
-  await page.click('#main');
-  await page.waitForSelector('#frame.v-shared');
-  // With no numbers the game keeps its own question and offers no share key.
-  await expect(page.locator('#thread')).toHaveText('Which dam turned out not to be needed?');
+  await expect(page.locator('#piles')).toBeHidden();
+  await expect(page.locator('#share')).toBeHidden();
+  await expect(page.locator('body')).not.toContainText(/sample players/i);
   await page.screenshot({ path: info.outputPath('offline.png') });
   await noOverflow(page);
+  await page.click('#main');
+  await expect(page.locator('#frame')).not.toHaveClass(/v-result/);
 });
