@@ -9,10 +9,18 @@ import './game.css';
 export const GAME_SCRIPTS = ['/game/sounds.js', '/game/logic.js', '/game/art.js', '/game/ui.js'];
 
 /** "12 played today, you did better than 80%, streak 3" in the game's plain words. */
-export function statsLine(stats: Stats, loggedIn: boolean, finished: boolean): string {
+export function statsLine(stats: Stats, loggedIn: boolean, finished: boolean, narrow = false): string {
+  const beat = finished && stats.beatPct !== null ? stats.beatPct : null;
+  // The thread line has room for two lines: 34 characters each at 390 wide, 28 at 320 wide.
+  if (!loggedIn) {
+    // The streak prompt is long, so it replaces the head count when there is a percent to show.
+    const head = beat !== null ? (narrow ? `you beat ${beat}%` : `you did better than ${beat}%`) : `${stats.players} played today`;
+    return `${head} · Log in to keep your streak`;
+  }
   const parts = [`${stats.players} played today`];
-  if (finished && stats.beatPct !== null) parts.push(`you did better than ${stats.beatPct}%`);
-  parts.push(loggedIn ? `streak ${stats.streak}` : 'Log in to keep your streak');
+  // "you did" goes at 320 wide, where the full line would take three lines.
+  if (beat !== null) parts.push(`${narrow ? '' : 'you did '}better than ${beat}%`);
+  parts.push(`streak ${stats.streak}`);
   return parts.join(' · ');
 }
 
@@ -43,8 +51,9 @@ export function mountGame(shell: Shell, _core: CoreApi): void {
   const render = () => {
     const onShared = frame.classList.contains('v-shared');
     // The thread line keeps the game's own question until there are numbers to show.
-    thread.textContent = stats && stats.players > 0 && finished ? statsLine(stats, !!shell.username, finished) : prompt;
-    key.hidden = !onShared || !finished;
+    thread.textContent = stats && stats.players > 0 && finished ? statsLine(stats, !!shell.username, finished, frame.dataset.w === '320') : prompt;
+    // No numbers means the server could not be reached, so there is nothing to share to.
+    key.hidden = !onShared || !finished || !stats;
     key.textContent = label();
     key.disabled = shared;
   };
