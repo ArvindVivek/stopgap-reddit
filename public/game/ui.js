@@ -7,18 +7,24 @@
   var W = frame.getAttribute('data-w') === '320' || frame.clientWidth < 360 ? 320 : 390;
   var PLACE = ['place1', 'place2', 'place3'], GAP = 240, HOUSES = 4, PARTY = 2800;
   // One verb for one move everywhere: tap a canal, open the sluice.
-  var LABELS = { first: 'Tap a canal', open: 'Open sluice', add: 'Add a dam', flow: 'Sluice open', dry: 'Village dry', practice: 'Practice', later: 'Back tomorrow' };
-  var HINTS = { leak: 'Leak! Follow the dots.', arrows: 'Arrows run one way.', lift: 'Tap again to lift', over: 'Over par: lift a dam', first: 'Tap a canal first', change: 'Change a dam first' };
+  var LABELS = { first: 'Tap a canal', open: 'Open sluice', add: 'Add a dam', flow: 'Sluice open', dry: 'Village dry', practice: 'Practice', later: 'Back tomorrow', levels: 'Levels' };
+  var LEVEL_INFO = { easy: '6-7 canals', medium: '7-10 canals', hard: '10 canals' };   // the size of the map each level draws
+  var HINTS = { pick: 'Pick a level', leak: 'Leak! Follow the dots.', arrows: 'Arrows run one way.', lift: 'Tap again to lift', over: 'Over par: lift a dam', first: 'Tap a canal first', change: 'Change a dam first' };
 
   // busy: 'flood' while the water runs, 'win' while the flags go up. leak: the way the water came, kept until a dam changes.
   // deaf: the rest of the turn in which the result arrived, so the tap that skipped the flags does nothing else.
   var state = { day: Core.day(L.DAYS), game: null, view: 'play', practice: false, inTut: false, tutor: null, tutStep: 0, tutLeak: false, tutDone: false,
     last: null, saved: null, lay: null, flow: null, p: 0, hits: {}, leak: null, village: false, flags: 0, busy: false, deaf: false, moved: false,
-    lifted: !!Core.store.get(SLUG + ':lifted', false), said: '', tick: 0, crowd: null, timers: {},
-    replay: 0 };   // replay: the older day (its number) being played for practice, 0 when it is today's
+    lifted: !!Core.store.get(SLUG + ':lifted', false), said: '', tick: 0, crowd: {}, timers: {},
+    replay: 0,
+    level: 'medium',      // the level in play or on show: easy, medium or hard
+    pick: 'medium',       // the level lit on the level screen
+    done: {},             // today's finished levels: { level: { dams, share, mark, bags } }
+    replayFrom: {} };     // per level, the practice day played last   // replay: the older day (its number) being played for practice, 0 when it is today's
 
   // Today's number as the post gives it. "Next day" never goes past it: a later puzzle would spoil tomorrow's post.
   var REAL = Core.opts.day || 1;
+  var TODAY = state.day;   // today's map number
   function mapOf(d) { return (d - 1) % L.DAYS + 1; }
   // The next older day to practice after day `from` (a day number), wrapping to the newest; 0 when there is none.
   // A day whose map is today's is skipped, so a practice day can never stand in for today's.
@@ -63,7 +69,7 @@
   // ---- drawing ----
   // The canals of the map in view: a tap target on each, centered where its dam goes, with the cost on a plate.
   function buildCanals() {
-    var s = spec(), lay = state.lay = L.layout(s, W, state.view === 'shared'), box = $('canals');
+    var s = spec(), lay = state.lay = L.layout(s, W), box = $('canals');
     box.innerHTML = '';
     lay.canals.forEach(function (c, i) {
       var k = s.canals[i], b = document.createElement('button'), tag = document.createElement('span');
@@ -85,7 +91,11 @@
   // What the main button says and whether it is live. A flat button says what to do first, and "why" is its answer to a tap.
   function mainNow() {
     var g = state.game;
-    if (state.view === 'result') return olderDay(state.replay || REAL) ? { label: LABELS.practice, live: true } : { label: LABELS.later, live: false };
+    if (state.view === 'result') return { label: LABELS.levels, live: true };
+    if (state.view === 'start') {
+      if (!state.done[state.pick]) return { label: 'Play ' + L.LEVEL_NAMES[state.pick], live: true };
+      return olderDay(state.replayFrom[state.pick] || REAL) ? { label: LABELS.practice, live: true } : { label: LABELS.later, live: false };
+    }
     if (state.busy === 'flood') return { label: LABELS.flow, live: false, why: '' };
     if (g.phase !== 'plan') return { label: LABELS.dry, live: false, why: '' };
     if (!g.bags) return { label: LABELS.first, live: false, why: HINTS.first };
@@ -96,6 +106,7 @@
   // The strip under the map: the reason for a refused tap, or the one hint that matters now.
   function hintNow() {
     var g = state.game;
+    if (state.view === 'start') return HINTS.pick;
     if (state.view !== 'play' || g.phase !== 'plan' || state.busy) return '';
     if (state.said) return state.said;
     if (state.leak) return HINTS.leak;
@@ -119,10 +130,16 @@
     frame.classList.toggle('v-result', v === 'result');
     frame.classList.toggle('over', g.phase !== 'plan');
     put($('day'), '#' + (state.replay || REAL));
-    put($('goal'), state.replay ? 'Practice #' + state.replay + ': dam the water, fewest bags.' : 'Dam the water with the fewest bags.');
+    // The level is named in the goal line, so a player always knows which puzzle is on the map.
+    put($('goal'), state.replay ? 'Practice #' + state.replay + ' ' + L.LEVEL_NAMES[state.level] + ': dam the water, fewest bags.' : L.LEVEL_NAMES[state.level] + '. Dam the water with the fewest bags.');
+    if (v === 'start') put($('goal'), 'Dam the water with the fewest bags.');
     frame.classList.toggle('v-replay', !!state.replay);
-    $('goal').hidden = $('strip').hidden = v !== 'play';
-    $('board').hidden = v === 'result';
+    frame.classList.toggle('v-start', v === 'start');
+    frame.setAttribute('data-level', state.level);
+    $('goal').hidden = v === 'result';
+    $('strip').hidden = v !== 'play' && v !== 'start';
+    $('levels').hidden = v !== 'start';
+    $('board').hidden = v === 'result' || v === 'start';
     $('card').hidden = $('chart').hidden = v !== 'result';
     put($('par'), 'Par ' + s.par); put($('count'), 'Bags ' + g.bags);
     for (i = 0; (b = canalEl(i)); i++) { b.classList.toggle('dam', !!g.dams[i]); b.setAttribute('aria-pressed', g.dams[i] ? 'true' : 'false'); }
@@ -148,16 +165,50 @@
     else buildCanals();
     paint();
   }
-  function startDay(day, replay) {
+  // Starts a puzzle: a level's map for a day, today's or (replay: the day's number) an older one for practice.
+  function startDay(day, replay, level) {
     calm();
     if (replay !== undefined) state.replay = replay;
-    // The numbers belong to the day they came for: a reopened post's replay may land before this first start.
-    if (day !== state.day) state.crowd = null;
-    state.day = day; state.game = L.createGame(day); state.practice = false; state.leak = null; state.moved = false; state.flags = 0;
+    if (level) state.level = level;
+    state.day = day; state.game = L.createGame(day, state.level); state.practice = false; state.leak = null; state.moved = false; state.flags = 0;
     Art.land($('land'), W, day);
     show('play');
     Core.reportDay(day);
     idle();
+  }
+  // The level screen: Easy, Medium and Hard with the size of their maps, today's finished ones marked, and one lit.
+  function enterLevels() {
+    calm();
+    state.replay = 0;
+    state.pick = pickDefault();
+    selectLevel(state.pick);
+    show('start');
+  }
+  function pickDefault() {
+    var order = ['medium', 'easy', 'hard'], i;
+    for (i = 0; i < order.length; i++) if (!state.done[order[i]]) return order[i];
+    return 'medium';
+  }
+  // Lights a level and gives the screen that level's game, so everything drawn behind it is always a real game.
+  function selectLevel(level) {
+    state.pick = state.level = level;
+    state.day = TODAY; state.game = L.createGame(TODAY, level); state.practice = false; state.leak = null; state.moved = false; state.flags = 0;
+    Art.land($('land'), W, TODAY);
+    drawLevels();
+  }
+  function drawLevels() {
+    var box = $('levels');
+    box.innerHTML = '';
+    L.LEVELS.forEach(function (lv) {
+      var b = document.createElement('button'), d = state.done[lv];
+      b.type = 'button'; b.className = 'level' + (lv === state.pick ? ' pick' : '') + (d ? ' got' : '');
+      b.setAttribute('data-level', lv);
+      b.setAttribute('aria-pressed', lv === state.pick ? 'true' : 'false');
+      b.innerHTML = '<span class="nm"></span><span class="sz"></span>';
+      b.firstChild.textContent = L.LEVEL_NAMES[lv];
+      put(b.lastChild, d ? 'Done: ' + d.bags + ' bags' : LEVEL_INFO[lv]);
+      box.appendChild(b);
+    });
   }
   // Until the first move the cost plates hop in turn, one every two seconds. Never when still.
   function idle() {
@@ -185,11 +236,13 @@
   }
   function tapMain(b) {
     var m = mainNow();
-    if (state.view === 'result') {
-      // Past days only, played for practice: nothing later than today's puzzle is ever opened.
+    if (state.view === 'result') { Core.sound.play('button', { vol: 0.35, vary: 0.05 }); enterLevels(); return; }
+    if (state.view === 'start') {
       Core.sound.play('button', { vol: 0.35, vary: 0.05 });
-      var older = olderDay(state.replay || REAL);
-      if (older) startDay(mapOf(older), older);
+      if (!state.done[state.pick]) { startDay(TODAY, 0, state.pick); return; }
+      // Practice: older days only, never a later one: that would spoil tomorrow's post.
+      var older = olderDay(state.replayFrom[state.pick] || REAL);
+      if (older) { state.replayFrom[state.pick] = older; startDay(mapOf(older), older, state.pick); }
       else Core.fx.shake(b, 4, 300, { steps: 4 });
       return;
     }
@@ -255,9 +308,11 @@
     var sum = L.summary(state.game), t0 = Date.now(), fired = false, i, h;
     state.busy = 'win'; state.flags = Core.still ? HOUSES : 1;
     if (!state.practice && !state.replay) {
-      // The dams are kept in the record so a reload of this day reopens on its result (see restoreDay).
-      Core.store.set(SLUG + ':done:' + state.day, { dams: state.game.dams.slice(), share: sum.shareLine });
-      Core.report('done', { score: sum.bags, mark: sum.mark, share: sum.shareLine });
+      // The dams are kept in the record so a reload reopens this level on its result (see loadDone).
+      state.done[state.level] = { dams: state.game.dams.slice(), share: sum.shareLine, mark: sum.mark, bags: sum.bags };
+      Core.store.set(SLUG + ':done:' + state.level + ':' + TODAY, state.done[state.level]);
+      Core.store.set(SLUG + ':last', { day: TODAY, level: state.level });
+      Core.report('done', { score: sum.bags, mark: sum.mark, share: sum.shareLine, variant: state.level });
     }
     Core.sound.stop('right');
     for (i = 0; i < HOUSES; i++) Core.sound.climb('right', i, { vol: 0.7, delay: i * GAP });
@@ -301,9 +356,10 @@
   var FEW_PLAYERS = 3;
   var FIRST_LINE = 'You\'re one of the first to play today';
   function drawPiles() {
-    var cr = state.crowd, box = $('piles'), cols = $('cols'), mark = L.summary(state.game).mark, most, you;
+    var cr = state.crowd[state.level], box = $('piles'), cols = $('cols'), mark = L.summary(state.game).mark, most, you;
     cols.innerHTML = '';
-    box.hidden = !cr || state.view !== 'result';
+    // A practice day has no community numbers: they belong to today's puzzle of this level.
+    box.hidden = !cr || state.view !== 'result' || !!state.replay;
     box.classList.toggle('few', !!cr && cr.players < FEW_PLAYERS);
     if (box.hidden) return;
     if (cr.players < FEW_PLAYERS) { put($('cap'), FIRST_LINE); return; }
@@ -332,35 +388,55 @@
     stop('count');
     state.timers.count = Core.fx.tween({ from: 0, to: sum.bags, ms: 600, tick: function (v) { put($('bagsN'), Math.round(v), true); } });
   }
-  // A day already finished (the record holds its dams) opens on its result, not on a fresh map, so a reload
-  // or a second visit never plays it again. The test is replayed through the rules, so the score matches.
-  var restored = null;
-  // A day part played is kept too, for today only (never a replay of another day), so a reopened post resumes it.
-  var TODAY = state.day;
+  // A level part played is kept after every move, for today only (never a practice day), so a reopened post resumes it.
   function keepToday() {
     if (state.practice || state.replay || state.day !== TODAY || state.game.phase !== 'plan') return;
-    Core.store.set(SLUG + ':today', { day: TODAY, dams: state.game.dams.slice() });
+    Core.store.set(SLUG + ':today', { day: TODAY, level: state.level, dams: state.game.dams.slice() });
   }
-  function resumeDay() {
-    var part = Core.store.get(SLUG + ':today', null), i;
-    if (!part || part.day !== state.day || !part.dams || part.dams.length !== state.game.dams.length) return;
-    for (i = 0; i < part.dams.length; i++) if (part.dams[i]) state.game = L.act(state.game, { type: 'toggle', canal: i });
-    state.moved = true;
-    buildCanals(); paint();
+  // A level already finished today (the record holds its dams) opens on its result, not on a fresh map, so a reload
+  // or a second visit never plays it again. The test is replayed through the rules, so the score matches.
+  var restored = {};
+  function loadDone() {
+    L.LEVELS.forEach(function (lv) {
+      var kept = Core.store.get(SLUG + ':done:' + lv + ':' + TODAY, null), g, i;
+      if (!kept || !kept.dams || kept.dams.length !== L.daySpec(TODAY, lv).canals.length) return;
+      g = L.createGame(TODAY, lv);
+      for (i = 0; i < kept.dams.length; i++) if (kept.dams[i]) g = L.act(g, { type: 'toggle', canal: i });
+      g = L.act(g, { type: 'sluice' });
+      if (g.phase !== 'done') return;
+      state.done[lv] = { dams: kept.dams, share: kept.share, mark: L.summary(g).mark, bags: L.summary(g).bags };
+      restored[lv] = { share: kept.share };
+    });
   }
-  function restoreDay() {
-    var kept = Core.store.get(SLUG + ':done:' + state.day, null), i;
-    if (!kept || !kept.dams || kept.dams.length !== state.game.dams.length) { resumeDay(); return; }
-    for (i = 0; i < kept.dams.length; i++) if (kept.dams[i]) state.game = L.act(state.game, { type: 'toggle', canal: i });
-    state.game = L.act(state.game, { type: 'sluice' });
-    if (state.game.phase !== 'done') { startDay(state.day); return; }
-    restored = { share: kept.share };
-    state.moved = true; state.flags = HOUSES;
-    show('result');
+  // How a post opens: a level part played comes back as it was left, else the level finished last shows its result, else the levels.
+  function openToday() {
+    var part = Core.store.get(SLUG + ':today', null), last = Core.store.get(SLUG + ':last', null), g, i;
+    loadDone();
+    if (part && part.day === TODAY && L.LEVELS.indexOf(part.level) >= 0 && !state.done[part.level] && part.dams && part.dams.length === L.daySpec(TODAY, part.level).canals.length) {
+      startDay(TODAY, 0, part.level);
+      for (i = 0; i < part.dams.length; i++) if (part.dams[i]) state.game = L.act(state.game, { type: 'toggle', canal: i });
+      state.moved = true;
+      buildCanals(); paint();
+      return;
+    }
+    if (last && last.day === TODAY && state.done[last.level]) {
+      state.level = last.level;
+      state.day = TODAY; state.game = L.createGame(TODAY, last.level);
+      for (i = 0; i < state.done[last.level].dams.length; i++) if (state.done[last.level].dams[i]) state.game = L.act(state.game, { type: 'toggle', canal: i });
+      state.game = L.act(state.game, { type: 'sluice' });
+      Art.land($('land'), W, TODAY);
+      state.moved = true; state.flags = HOUSES;
+      show('result');
+      Core.reportDay(TODAY);
+      return;
+    }
+    enterLevels();
+    Core.reportDay(TODAY);
   }
-  // The shell hands over the day's real numbers: { players, counts: {1, 2, 3}, line }. They may arrive before or after
-  // the result is drawn, so the piles are drawn again when the result is showing.
-  window.StopgapUI = { restored: function () { return restored; }, setStats: function (cr) { state.crowd = cr; if (state.view === 'result' && state.game && state.game.phase === 'done') drawPiles(); } };
+  // The shell hands over the real numbers of a level: { players, counts: {1, 2, 3}, line }. They may arrive before or
+  // after the result is drawn, so the piles are drawn again when that level's result is showing.
+  window.StopgapUI = { restored: function (lv) { return restored[lv] || null; },
+    setStats: function (lv, cr) { state.crowd[lv] = cr; if (state.view === 'result' && state.level === lv && state.game && state.game.phase === 'done') drawPiles(); } };
 
   // ---- the tutorial: a practice map of three canals. Watch one dam go down, lay one, then keep the village dry ----
   function openTutorial() {
@@ -393,7 +469,7 @@
         state.tutor = null; state.inTut = false; state.practice = false; state.last = null; state.saved = null;
         frame.classList.remove('tut-end');
         Core.tutorialSeen(SLUG);
-        if (!saved) { startDay(state.day); return; }
+        if (!saved) { loadDone(); enterLevels(); Core.reportDay(TODAY); return; }
         state.game = saved.game; state.leak = saved.leak; state.moved = saved.moved;
         show(saved.view);
         idle();
@@ -408,6 +484,12 @@
     if (!b || state.deaf) return;
     if (b.classList.contains('canal')) { tapCanal(b); return; }
     if (b.id === 'main') { tapMain(b); return; }
+    if (b.classList.contains('level')) {
+      if (state.view !== 'start' || b.getAttribute('data-level') === state.pick) return;
+      Core.sound.play('button', { vol: 0.35, vary: 0.05 });
+      selectLevel(b.getAttribute('data-level')); paint();
+      return;
+    }
     if (b.id === 'sound') { soundKey(Core.sound.toggle()); Core.sound.play('button', { vol: 0.35, vary: 0.05 }); return; }
     if (b.id === 'help') {
       if (state.inTut) return;
@@ -434,8 +516,8 @@
     // The pond ripples a square to and fro, slowly. Never when still, and not over the water of a test.
     Core.every(800, function (n) { state.tick = n; if (state.view !== 'result' && state.busy !== 'flood') drawWet(); });
     if (Core.wantsTutorial(SLUG)) { openTutorial(); return; }
+    if (!demo) { openToday(); return; }
     startDay(state.day);
-    if (!demo) restoreDay();
     if (demo === 'play') playScript(false);
     if (demo === 'result') playScript(true);
     if (demo === 'selftest') selftest();
@@ -474,7 +556,7 @@
         expect(strip() === (sp.arrows ? HINTS.arrows : ''), 'the strip says: ' + strip());
         expect(frame.querySelectorAll('.canal[data-way]').length === sp.arrows, 'one-way canals are not all drawn as arrows');
         no5();
-        clean({ words: 16, goal: true });
+        clean({ words: 17, goal: true });
       });
       step('every label and hint fits', function () {
         var main = $('main'), s = $('strip'), plate = document.createElement('span');
@@ -495,7 +577,7 @@
       step('a flat button says why', function () {
         $('main').click();
         expect(state.game.opens === 0 && strip() === HINTS.first, 'the flat button did not answer: ' + strip());
-        clean({ words: 16, goal: true });
+        clean({ words: 17, goal: true });
       });
       step('a dam and a lift', function () {
         var c = pre[0], w = sp.canals[c].w;
@@ -503,7 +585,7 @@
         expect(canalEl(c).classList.contains('dam') && shown($('count')) === 'Bags ' + w, 'the dam was not laid or not counted');
         expect($('main').textContent === LABELS.open && !flat(), 'the main button did not light');
         expect(strip() === HINTS.lift, 'no word that a dam can be lifted: ' + strip());
-        clean({ words: 16, goal: true });
+        clean({ words: 17, goal: true });
         tap(c);
         expect(!canalEl(c).classList.contains('dam') && shown($('count')) === 'Bags 0' && state.lifted && strip() === '' && flat(), 'the dam was not lifted');
         pre.forEach(tap);
@@ -515,7 +597,7 @@
         expect(strip() === HINTS.leak && $('main').textContent === LABELS.add && flat(), 'the leak is not named, or the button stayed lit');
         $('main').click();
         expect(state.game.opens === 1 && strip() === HINTS.change, 'a second test with no change was not refused');
-        clean({ words: 16, goal: true });
+        clean({ words: 17, goal: true });
       });
       step('help keeps the day', function () {
         var bags = state.game.bags;
@@ -524,7 +606,7 @@
         frame.querySelector('.tut-skip').click();
         expect(!frame.querySelector('.tut') && !state.practice && $('canals').children.length === sp.canals.length, 'the day did not come back');
         expect(state.game.bags === bags && state.game.leaks === 1 && state.leak && strip() === HINTS.leak && $('main').textContent === LABELS.add, 'help lost the dams or the leak');
-        clean({ words: 16, goal: true });
+        clean({ words: 17, goal: true });
       });
       step('the fix, and two quick taps stop on the result', function () {
         var sum;
@@ -536,14 +618,14 @@
         expect(shown($('bagsN')) === String(sum.bags) && shown($('over')) === sum.overText && shown($('parPlate')) === 'par ' + sum.par, 'the score, par or over-par line is wrong');
         expect($('headline').textContent === sum.headline && sum.mark === L.mark(sum.over) && sum.over === sum.bags - sp.par, 'the headline or the mark is wrong');
         expect($('piles').hidden && !$('cols').children.length, 'the piles show before any real numbers have arrived');
-        window.StopgapUI.setStats({ players: 20, counts: { 1: 3, 2: 7, 3: 10 }, line: '20 played today' });
+        window.StopgapUI.setStats('medium', { players: 20, counts: { 1: 3, 2: 7, 3: 10 }, line: '20 played today' });
         var own = $('cols').children[3 - sum.mark];
         expect(!$('piles').hidden && $('cols').children.length === 3 && frame.querySelectorAll('.pile .you').length === 1 && own && own.querySelector('.you'), 'the player is not over their own pile');
         expect(own.querySelector('.stack').offsetHeight >= 12 && +shown(own.querySelector('.n')) >= 1, 'the player stands over no sacks');
         expect(shown($('cap')) === '20 played today' && Core.lines($('cap')) <= 2, 'the real count is not on the panel');
-        window.StopgapUI.setStats({ players: 1, counts: { 1: 0, 2: 0, 3: 1 }, line: 'x' });
+        window.StopgapUI.setStats('medium', { players: 1, counts: { 1: 0, 2: 0, 3: 1 }, line: 'x' });
         expect(!$('piles').hidden && !$('cols').children.length && shown($('cap')) === FIRST_LINE, 'a day with one player does not say so');
-        window.StopgapUI.setStats({ players: 20, counts: { 1: 3, 2: 7, 3: 10 }, line: '20 played today' });
+        window.StopgapUI.setStats('medium', { players: 20, counts: { 1: 3, 2: 7, 3: 10 }, line: '20 played today' });
         expect($('headline').offsetWidth + (sum.mark === 3 ? 56 : 0) <= $('card').clientWidth && fits($('score')) && fits($('main')), 'the result does not fit its card');
         no5();
         return Core.wait(30).then(function () { clean({ words: 24 }); });
@@ -556,23 +638,27 @@
         expect(!frame.querySelector('.tut') && state.view === 'result' && shown($('bagsN')) === score && !$('card').hidden, 'help did not give the result back');
         clean({ words: 24 });
       });
-      step('practice, never a later day', function () {
-        var before = $('main').textContent;
+      step('levels, practice, never a later day', function () {
+        var before = $('main').textContent, names = [];
+        expect(before === LABELS.levels && state.view === 'result', 'the result button should lead to the levels');
         $('main').click();
-        if (REAL === 1) {
-          expect(before === LABELS.later && flat() && state.view === 'result', 'on day one the button should say to come back tomorrow and stay on the result');
-          startDay(state.day, 0);   // the steps after this one start from a fresh day
-          return;
-        }
-        expect(before === LABELS.practice && state.view === 'play' && state.replay === REAL - 1 && state.game.bags === 0 && state.game.phase === 'plan', 'the practice day did not start, or it is not the day before');
+        expect(state.view === 'start' && !$('levels').hidden && $('board').hidden && !$('goal').hidden, 'the level screen did not open');
+        $('levels').querySelectorAll('.level').forEach(function (b) { names.push(b.firstChild.textContent + ' ' + b.lastChild.textContent); });
+        expect(names.join('|').indexOf('Easy 6-7 canals|Medium Done: ') === 0 && /Hard 10 canals$/.test(names.join('|')), 'the levels or their sizes are wrong: ' + names.join('|'));
+        expect(state.pick === 'easy' && $('levels').querySelector('.pick').firstChild.textContent === 'Easy', 'the first level not done is not lit');
+        $('levels').querySelector('[data-level="medium"]').click();
+        expect(state.pick === 'medium' && $('main').textContent === (REAL === 1 ? LABELS.later : LABELS.practice), 'a finished level should offer practice, or say to come back tomorrow on day one');
+        $('main').click();
+        if (REAL === 1) { expect(state.view === 'start', 'day one has nothing to practice'); $('levels').querySelector('[data-level="easy"]').click(); $('main').click(); return; }
+        expect(state.view === 'play' && state.replay === REAL - 1 && state.level === 'medium' && state.game.bags === 0, 'the practice day did not start, or it is not the day before');
         expect(state.replay < REAL && shown($('day')) === '#' + state.replay && /^Practice/.test(shown($('goal'))) && !frame.querySelector('.canal.dam'), 'the practice day is not labeled or not drawn fresh');
-        clean({ words: 16, goal: true });
+        clean({ words: 17, goal: true });
       });
       step('a dam on every canal is a wall of sacks', function () {
         var n = $('canals').children.length, i, sum;
         for (i = 0; i < n; i++) tap(i);
         expect(strip() === HINTS.over && !flat(), 'bags over par are not named before the test: ' + strip());
-        clean({ words: 16, goal: true });
+        clean({ words: 17, goal: true });
         $('main').click();
         sum = L.summary(state.game);
         expect(state.view === 'result' && sum.leaks === 0 && sum.mark === 1 && $('headline').textContent === L.HEADLINES[4], 'damming everything was not the lowest mark');

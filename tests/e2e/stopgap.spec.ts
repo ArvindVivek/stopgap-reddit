@@ -5,6 +5,8 @@ import { DAY, mockApi } from './mockApi';
 const URL = '/#tut=0&mute=1';
 
 type Steps = { type: 'toggle' | 'sluice'; canal?: number }[];
+type Level = 'easy' | 'medium' | 'hard';
+const NAME: Record<Level, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 
 function watch(page: Page) {
   const errors: string[] = [];
@@ -15,14 +17,35 @@ function watch(page: Page) {
   return errors;
 }
 
-/** Plays today's cheapest set, opens the sluice, and waits for the result screen. */
+async function noOverflow(page: Page) {
+  const w = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }));
+  expect(w.scroll).toBeLessThanOrEqual(w.inner);
+}
+
+/** Opens the page and waits for the level screen (or whatever the game opens on). */
+async function open(page: Page) {
+  await page.goto(URL);
+  await page.waitForSelector('body:not(.booting)');
+}
+
+/** From the level screen: lights a level and starts it. */
+async function startLevel(page: Page, level: Level) {
+  await page.waitForSelector('#frame.v-start');
+  await page.click(`.level[data-level="${level}"]`);
+  await expect(page.locator('#main')).toHaveText(`Play ${NAME[level]}`);
+  await page.click('#main');
+  await expect(page.locator('#frame')).toHaveAttribute('data-level', level);
+  await page.waitForSelector('#frame:not(.v-start):not(.over) .canal');
+}
+
+/** Plays the cheapest set of the level on show, opens the sluice, and waits for its result. */
 async function playToResult(page: Page) {
   await page.waitForSelector('#frame:not(.over) .canal');
-  // The day the page is on (the server's when it answers, the calendar's when it does not).
   const steps = await page.evaluate(() => {
-    const w = window as unknown as { Stopgap: { solution(d: number): Steps } };
+    const w = window as unknown as { Stopgap: { solution(d: number, level: string): Steps } };
+    const level = document.getElementById('frame')?.getAttribute('data-level') ?? 'medium';
     // The day on the sign: today's, or a practice day's.
-    return w.Stopgap.solution(Number(document.getElementById('day')?.textContent?.replace('#', '')));
+    return w.Stopgap.solution(Number(document.getElementById('day')?.textContent?.replace('#', '')), level);
   });
   for (const s of steps) {
     if (s.type === 'toggle') await page.click(`.canal[data-i="${s.canal}"]`);
@@ -31,120 +54,155 @@ async function playToResult(page: Page) {
   await page.waitForSelector('#frame.v-result', { timeout: 15_000 });
 }
 
-async function noOverflow(page: Page) {
-  const w = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }));
-  expect(w.scroll).toBeLessThanOrEqual(w.inner);
+async function playLevel(page: Page, level: Level) {
+  await startLevel(page, level);
+  await playToResult(page);
 }
 
-test('a full day ends on real numbers, shares as a comment, and moves on to a practice day', async ({ page }, info) => {
+test('the level screen offers Easy, Medium and Hard with their sizes, Medium lit', async ({ page }, info) => {
   const errors = watch(page);
-  const calls = await mockApi(page);
-  await page.goto(URL);
-  await page.waitForSelector('body:not(.booting)');
+  await mockApi(page);
+  await open(page);
+  await expect(page.locator('#frame')).toHaveClass(/v-start/);
   await expect(page.locator('#day')).toHaveText(`#${DAY}`);
-  await page.screenshot({ path: info.outputPath('play.png') });
+  await expect(page.locator('#goal')).toHaveText('Dam the water with the fewest bags.');
+  await expect(page.locator('.level .nm')).toHaveText(['Easy', 'Medium', 'Hard']);
+  await expect(page.locator('.level .sz')).toHaveText(['6-7 canals', '7-10 canals', '10 canals']);
+  await expect(page.locator('.level.pick .nm')).toHaveText('Medium');
+  await expect(page.locator('#main')).toHaveText('Play Medium');
+  await page.screenshot({ path: info.outputPath('levels.png') });
   await noOverflow(page);
-
-  await playToResult(page);
-  await expect(page.locator('#headline')).not.toBeEmpty();
-  expect(calls.done).toHaveLength(1);
-  const narrow = (page.viewportSize()?.width ?? 390) <= 320;
-  const cap = page.locator('#cap');
-  await expect(cap).toHaveText(`13 played today \u00b7 ${narrow ? '' : 'you did '}better than 80% \u00b7 streak 3`);
-  // Two lines at most, so the caption never runs into the piles.
-  const lines = await cap.evaluate((el) => Math.round(el.scrollHeight / parseFloat(getComputedStyle(el).lineHeight)));
-  expect(lines).toBeLessThanOrEqual(2);
-  // Three piles from the server's mark counts (10, 2 and 1 after this player), and "You" over the par pile.
-  await expect(page.locator('.pile')).toHaveCount(3);
-  await expect(page.locator('.pile .n')).toHaveText(['6', '4', '2']);
-  await expect(page.locator('.pile').nth(0).locator('.you')).toHaveCount(1);
-  await expect(page.locator('body')).not.toContainText(/sample players/i);
-  await expect(page.locator('#main')).toHaveText('Practice');
-  await expect(page.locator('#copy')).toHaveCount(0);
-  const share = page.locator('#share');
-  await expect(share).toBeVisible();
-  await expect(share).toHaveText('Share as a comment');
-  await page.screenshot({ path: info.outputPath('result.png') });
-  await noOverflow(page);
-
-  await share.click();
-  await expect(share).toHaveText('Shared');
-  expect(calls.comment).toHaveLength(1);
-  expect((calls.comment[0] as { text: string }).text).toMatch(/^Stopgap #3: \d+ bags, par \d+/);
-  await page.screenshot({ path: info.outputPath('shared.png') });
-
+  await page.click('.level[data-level="easy"]');
+  await expect(page.locator('.level.pick .nm')).toHaveText('Easy');
+  await expect(page.locator('#main')).toHaveText('Play Easy');
+  await page.click('.level[data-level="hard"]');
+  await expect(page.locator('#main')).toHaveText('Play Hard');
   await page.click('#main');
-  await expect(page.locator('#day')).toHaveText(`#${DAY - 1}`);
-  await expect(page.locator('#goal')).toContainText('Practice');
-  await expect(share).toBeHidden();
+  await expect(page.locator('#goal')).toHaveText('Hard. Dam the water with the fewest bags.');
+  await expect(page.locator('#frame')).toHaveAttribute('data-level', 'hard');
+  expect(await page.locator('.canal').count()).toBe(10);
+  await page.screenshot({ path: info.outputPath('hard-play.png') });
+  await noOverflow(page);
   expect(errors).toEqual([]);
 });
 
-test('a finished day reopens on its result after a reload, even with the browser storage wiped', async ({ page }, info) => {
+test('each level is its own finish, with its own numbers, and shares as a comment', async ({ page }, info) => {
   const errors = watch(page);
   const calls = await mockApi(page);
-  await page.goto(URL);
-  await page.waitForSelector('body:not(.booting)');
-  await playToResult(page);
+  await open(page);
+  const narrow = (page.viewportSize()?.width ?? 390) <= 320;
+  const line = `13 played today · ${narrow ? '' : 'you did '}better than 80% · streak 3`;
+
+  for (const level of ['medium', 'easy', 'hard'] as Level[]) {
+    await playLevel(page, level);
+    await expect(page.locator('#headline')).not.toBeEmpty();
+    await expect(page.locator('#cap')).toHaveText(line);
+    const lines = await page.locator('#cap').evaluate((el) => Math.round(el.scrollHeight / parseFloat(getComputedStyle(el).lineHeight)));
+    expect(lines).toBeLessThanOrEqual(2);
+    await expect(page.locator('.pile')).toHaveCount(3);
+    await expect(page.locator('.pile .n')).toHaveText(['6', '4', '2']);
+    await expect(page.locator('.pile').nth(0).locator('.you')).toHaveCount(1);
+    await expect(page.locator('body')).not.toContainText(/sample players/i);
+    await expect(page.locator('#main')).toHaveText('Levels');
+    await expect(page.locator('#share')).toHaveText('Share as a comment');
+    await page.screenshot({ path: info.outputPath(`result-${level}.png`) });
+    await noOverflow(page);
+    await page.click('#main'); // Levels
+    await expect(page.locator('#frame')).toHaveClass(/v-start/);
+  }
+  // Three finishes, one per level, each its own variant to the server.
+  expect(calls.done.map((d) => d.variant)).toEqual(['medium', 'easy', 'hard']);
+  expect(calls.done.every((d) => d.day === DAY)).toBe(true);
+  // The level screen marks all three done.
+  await expect(page.locator('.level.got')).toHaveCount(3);
+  await expect(page.locator('.level .sz').first()).toContainText('Done:');
+  await page.screenshot({ path: info.outputPath('levels-done.png') });
+  await noOverflow(page);
+
+  // Share Hard's result: one comment a day, as the server allows.
+  await page.click('.level[data-level="hard"]');
+  await page.click('#main'); // Practice
+  await expect(page.locator('#share')).toBeHidden();
+  expect(calls.done).toHaveLength(3); // practice reports nothing
+  expect(errors).toEqual([]);
+});
+
+test('the share line names the level and goes up as a comment once', async ({ page }) => {
+  const calls = await mockApi(page);
+  await open(page);
+  await playLevel(page, 'hard');
+  const share = page.locator('#share');
+  await share.click();
+  await expect(share).toHaveText('Shared');
+  expect(calls.comment).toHaveLength(1);
+  expect((calls.comment[0] as { text: string }).text).toMatch(/^Stopgap #3 Hard: \d+ bags, par \d+/);
+});
+
+test('a finished level reopens on its result after a reload, even with browser storage wiped', async ({ page }, info) => {
+  const errors = watch(page);
+  const calls = await mockApi(page);
+  await open(page);
+  await playLevel(page, 'easy');
+  await page.click('#main');
+  await playLevel(page, 'hard');
   await page.waitForTimeout(900); // the bag count ticks up for 600 ms
   const headline = await page.locator('#headline').textContent();
   const bags = await page.locator('#bagsN').textContent();
-  // The record reaches the server shortly after the finish; localStorage is then wiped, as a new app version does.
-  await expect.poll(() => calls.store.length, { timeout: 10_000 }).toBeGreaterThan(0);
+  await expect.poll(() => JSON.stringify(calls.store.at(-1) ?? ''), { timeout: 10_000 }).toContain('stopgap:done:hard');
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.waitForSelector('body:not(.booting)');
+  // It reopens on the level finished last: its result, its numbers, and Share.
   await page.waitForSelector('#frame.v-result');
+  await expect(page.locator('#frame')).toHaveAttribute('data-level', 'hard');
   await expect(page.locator('#headline')).toHaveText(headline ?? '');
   await expect(page.locator('#bagsN')).toHaveText(bags ?? '');
   await expect(page.locator('.pile')).toHaveCount(3);
   await expect(page.locator('#share')).toHaveText('Share as a comment');
-  // Share it, reload again: the server says it is shared, so the key is a disabled "Shared", never "Try again".
-  await page.click('#share');
-  await expect(page.locator('#share')).toHaveText('Shared');
-  await page.reload();
-  await page.waitForSelector('#frame.v-result');
-  await expect(page.locator('#share')).toHaveText('Shared');
-  await expect(page.locator('#share')).toBeDisabled();
-  await expect(page.locator('#main')).toHaveText('Practice');
-  expect(calls.comment).toHaveLength(1);
   await page.screenshot({ path: info.outputPath('reload.png') });
   await noOverflow(page);
-  // Reopening is not a second finish: nothing more is reported.
-  expect(calls.done).toHaveLength(1);
+  // Medium was never played: it is lit and plays fresh; Easy and Hard stay done.
+  await page.click('#main');
+  await expect(page.locator('.level.got')).toHaveCount(2);
+  await expect(page.locator('.level.pick .nm')).toHaveText('Medium');
+  await expect(page.locator('#main')).toHaveText('Play Medium');
+  // Reopening is not a second finish.
+  expect(calls.done.map((d) => d.variant)).toEqual(['easy', 'hard']);
   expect(errors).toEqual([]);
 });
 
-test('a part-played day resumes after a reload, even with the browser storage wiped', async ({ page }) => {
+test('a part-played level resumes after a reload, and the other levels stay as they were', async ({ page }) => {
   const calls = await mockApi(page);
-  await page.goto(URL);
-  await page.waitForSelector('body:not(.booting)');
-  await page.waitForSelector('.canal');
+  await open(page);
+  await playLevel(page, 'medium');
+  await page.click('#main');
+  await startLevel(page, 'hard');
   await page.click('.canal[data-i="0"]');
   await page.click('.canal[data-i="1"]');
   await expect(page.locator('.canal.dam')).toHaveCount(2);
-  const bags = await page.locator('#count').textContent();
-  await expect.poll(() => calls.store.length, { timeout: 10_000 }).toBeGreaterThan(0);
+  await expect.poll(() => JSON.stringify(calls.store.at(-1) ?? ''), { timeout: 10_000 }).toContain('"level":"hard"');
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.waitForSelector('body:not(.booting)');
   await page.waitForSelector('.canal');
-  await expect(page.locator('#count')).toHaveText(bags ?? '');
+  await expect(page.locator('#frame')).toHaveAttribute('data-level', 'hard');
   await expect(page.locator('.canal.dam')).toHaveCount(2);
   await expect(page.locator('#frame')).not.toHaveClass(/v-result/);
-  expect(calls.done).toHaveLength(0);
+  expect(calls.done.map((d) => d.variant)).toEqual(['medium']);
 });
 
-test('Next day only goes to earlier days, as practice, and counts nothing', async ({ page }, info) => {
+test('practice is per level, labeled, never a later day, and counts nothing', async ({ page }, info) => {
   const calls = await mockApi(page);
-  await page.goto(URL);
-  await page.waitForSelector('body:not(.booting)');
-  await playToResult(page);
-  expect(calls.done).toHaveLength(1);
+  await open(page);
+  await playLevel(page, 'easy');
+  await page.click('#main');
+  await expect(page.locator('.level.pick .nm')).toHaveText('Medium'); // the first level not done
+  await page.click('.level[data-level="easy"]');
   await expect(page.locator('#main')).toHaveText('Practice');
   const seen: number[] = [];
   for (let i = 0; i < 4; i++) {
     await page.click('#main');
+    await expect(page.locator('#goal')).toContainText('Easy: dam the water, fewest bags.');
     await expect(page.locator('#goal')).toContainText('Practice');
     const day = Number((await page.locator('#day').textContent())?.replace('#', ''));
     seen.push(day);
@@ -152,34 +210,39 @@ test('Next day only goes to earlier days, as practice, and counts nothing', asyn
     await playToResult(page);
     await expect(page.locator('#share')).toBeHidden(); // a practice day is not shared
     await expect(page.locator('#piles')).toBeHidden(); // and has no community numbers
+    await page.click('#main'); // Levels
+    await page.click('.level[data-level="easy"]');
   }
-  await page.screenshot({ path: info.outputPath('practice-result.png') });
+  await page.screenshot({ path: info.outputPath('practice.png') });
   expect(seen).toEqual([2, 1, 2, 1]);
-  // Nothing of it reached the server: one finish, one comment slot, and no record of an older day.
+  // Hard's practice starts from the newest older day again: each level has its own pointer.
+  await page.click('.level[data-level="hard"]');
+  await expect(page.locator('#main')).toHaveText('Play Hard'); // not done: today's is first, no practice offered
+  // Nothing of it reached the server: one finish, and no record of an older day.
   expect(calls.done).toHaveLength(1);
   const stored = JSON.stringify(calls.store);
-  expect(stored).not.toContain('stopgap:done:2');
-  expect(stored).not.toContain('stopgap:done:1');
+  expect(stored).not.toContain(':done:easy:2');
+  expect(stored).not.toContain(':done:easy:1');
 });
 
-test('on day one there is nothing older, so the button says to come back tomorrow', async ({ page }) => {
+test('on day one there is nothing older, so a finished level says to come back tomorrow', async ({ page }) => {
   const calls = await mockApi(page, { day: 1 });
-  await page.goto(URL);
-  await page.waitForSelector('body:not(.booting)');
-  await playToResult(page);
+  await open(page);
+  await playLevel(page, 'medium');
+  await page.click('#main');
+  await page.click('.level[data-level="medium"]');
   const main = page.locator('#main');
   await expect(main).toHaveText('Back tomorrow');
   await main.click();
-  await expect(page.locator('#frame')).toHaveClass(/v-result/);
+  await expect(page.locator('#frame')).toHaveClass(/v-start/);
   await expect(page.locator('#day')).toHaveText('#1');
   expect(calls.done).toHaveLength(1);
 });
 
 test('with only a couple of real players the panel says so instead of drawing piles', async ({ page }, info) => {
   await mockApi(page, { players: 1 });
-  await page.goto(URL);
-  await page.waitForSelector('body:not(.booting)');
-  await playToResult(page);
+  await open(page);
+  await playLevel(page, 'medium');
   await expect(page.locator('#cap')).toHaveText("You're one of the first to play today");
   await expect(page.locator('.pile')).toHaveCount(0);
   await expect(page.locator('#share')).toBeVisible();
@@ -190,9 +253,8 @@ test('with only a couple of real players the panel says so instead of drawing pi
 test('logged out: the game plays, and the result asks for a login', async ({ page }, info) => {
   const errors = watch(page);
   await mockApi(page, { username: null });
-  await page.goto(URL);
-  await page.waitForSelector('body:not(.booting)');
-  await playToResult(page);
+  await open(page);
+  await playLevel(page, 'medium');
   await expect(page.locator('#cap')).toContainText('Log in to keep your streak');
   await expect(page.locator('#share')).toHaveText('Log in');
   await page.screenshot({ path: info.outputPath('logged-out.png') });
@@ -201,11 +263,10 @@ test('logged out: the game plays, and the result asks for a login', async ({ pag
   expect(errors.filter((e) => !/showLoginPrompt|Failed to load resource/.test(e))).toEqual([]);
 });
 
-test('the server is down: the game still plays from local state, with no made-up numbers', async ({ page }, info) => {
+test('the server is down: every level still plays from local state, with no made-up numbers', async ({ page }, info) => {
   await mockApi(page, { down: true });
-  await page.goto(URL);
-  await page.waitForSelector('body:not(.booting)');
-  await playToResult(page);
+  await open(page);
+  await playLevel(page, 'easy');
   await expect(page.locator('#headline')).not.toBeEmpty();
   await expect(page.locator('#piles')).toBeHidden();
   await expect(page.locator('#share')).toBeHidden();

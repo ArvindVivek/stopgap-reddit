@@ -31,7 +31,7 @@ export function crowdOf(stats: Stats, loggedIn: boolean, narrow = false): Crowd 
   return { players: stats.players, counts: stats.markCounts, line: statsLine(stats, loggedIn, narrow) };
 }
 
-type GameUi = { setStats(crowd: Crowd): void };
+type GameUi = { setStats(level: string, crowd: Crowd): void };
 
 export function mountGame(shell: Shell, _core: CoreApi): void {
   const frame = document.getElementById('frame');
@@ -39,9 +39,10 @@ export function mountGame(shell: Shell, _core: CoreApi): void {
   const ui = (window as unknown as { StopgapUI?: GameUi }).StopgapUI;
   if (!frame || !foot) return;
 
-  let stats: Stats | null = null;
-  let share: string | null = null;
-  let finished = false;
+  // One entry per level (the variant sent with each finish): easy, medium or hard.
+  const stats: Record<string, Stats> = {};
+  const shares: Record<string, string> = {};
+  const finished: Record<string, boolean> = {};
   let shared = !!shell.init?.commented;
   const narrow = () => frame.dataset.w === '320';
 
@@ -52,26 +53,27 @@ export function mountGame(shell: Shell, _core: CoreApi): void {
   key.hidden = true;
   foot.appendChild(key);
 
+  const level = () => frame.dataset.level ?? 'medium';
+
   const render = () => {
-    // No numbers means the server could not be reached, so there is nothing to share to.
-    // A practice day is never today's: nothing of it is shared or counted.
-    key.hidden = !frame.classList.contains('v-result') || frame.classList.contains('v-replay') || !finished || !stats;
+    const lv = level();
+    // No numbers means the server could not be reached, so there is nothing to share to. A practice day is never today's.
+    key.hidden = !frame.classList.contains('v-result') || frame.classList.contains('v-replay') || !finished[lv] || !stats[lv];
     key.textContent = !shell.username ? 'Log in' : shared ? 'Shared' : 'Share as a comment';
     key.disabled = shared;
   };
 
-  const setStats = (s: Stats) => {
-    stats = s;
-    ui?.setStats(crowdOf(s, !!shell.username, narrow()));
-    render();
-  };
-
   shell.onFinish((f: Finish) => {
-    // A reopened post sends its kept finish again with restored: true; the game is already on its result.
-    finished = true;
-    if (f.share) share = f.share;
-    if (f.stats) setStats(f.stats);
-    else render();
+    // A reopened post sends each kept finish again with restored: true; the game is already on its result.
+    const lv = f.variant;
+    if (!lv) return;
+    finished[lv] = true;
+    if (f.share) shares[lv] = f.share;
+    if (f.stats) {
+      stats[lv] = f.stats;
+      ui?.setStats(lv, crowdOf(f.stats, !!shell.username, narrow()));
+    }
+    render();
   });
 
   key.addEventListener('click', async () => {
@@ -79,16 +81,17 @@ export function mountGame(shell: Shell, _core: CoreApi): void {
       shell.promptLogin();
       return;
     }
-    if (shared || !share) return;
+    const text = shares[level()];
+    if (shared || !text) return;
     key.disabled = true;
     key.textContent = 'Sharing';
-    const outcome = await shell.shareAsComment(share);
+    const outcome = await shell.shareAsComment(text);
     if (outcome === 'ok' || outcome === 'already') shared = true;
     else if (outcome === 'login') shell.promptLogin();
     render();
     if (outcome === 'error') key.textContent = 'Try again';
   });
 
-  new MutationObserver(render).observe(frame, { attributes: true, attributeFilter: ['class'] });
+  new MutationObserver(render).observe(frame, { attributes: true, attributeFilter: ['class', 'data-level'] });
   render();
 }

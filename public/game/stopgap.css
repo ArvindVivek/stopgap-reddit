@@ -61,6 +61,17 @@ body { background: #4a8f4b; }
 .canal.dam[data-way="d"] .tag::after { margin-top: 0; }
 #frame.over .canal { pointer-events: none; }
 
+/* ---- the level screen: three wooden planks, the lit one in sack yellow like the main button ---- */
+#levels[hidden] { display: none; }
+#levels { position: absolute; left: 8px; right: 8px; top: 124px; display: flex; flex-direction: column; gap: 14px; }
+.level, #frame .level { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 76px; padding: 0 14px;
+  background: var(--wood); color: var(--ink); box-shadow: var(--edge), inset 0 -4px 0 var(--post); text-align: left; }
+.level .nm { font: 700 33px/40px "Pixelify Sans", monospace; }
+.level .sz { font: 400 22px/24px "Pixelify Sans", monospace; text-align: right; }
+.level.pick { background: var(--sack); box-shadow: var(--edge), inset 0 2px 0 #ffe7a6, inset 0 -6px 0 var(--shade); }
+.level.got .sz { font-weight: 700; }
+#frame[data-w="320"] .level { height: 72px; padding: 0 12px; }
+
 /* ---- the free strip: hints, and the reason a tap was turned away ---- */
 #strip { position: absolute; left: 8px; right: 8px; top: 412px; height: 30px; text-align: center; white-space: nowrap; }
 #strip span { display: inline-block; height: 26px; margin-top: 2px; padding: 0 8px; line-height: 24px; background: var(--cream); box-shadow: var(--edge); }
