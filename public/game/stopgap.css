@@ -1,6 +1,8 @@
 /* Stopgap: a bright pixel town seen from above. Everything sits on a 2 px grid: no blur, no curves,
    no fades. Outlines are 2 px of the darkest color with the corners left out, as a pixel would cut them. */
-body { background: #4a8f4b; }
+/* Where the window is larger than the frame (tall phones, desktop), the grass carries on past the frame's edge,
+   so nothing looks like a gap: the same green, with a quiet dot of darker grass every 16 px. */
+html, body { background: #84c669 radial-gradient(rgba(63, 38, 49, 0.07) 1.5px, transparent 2px) 0 0 / 16px 16px; }
 #frame {
   --grass: #84c669; --ink: #3f2631; --stone: #c0cbdc; --water: #009adc; --cream: #fff1d0; --sack: #fdbe53; --shade: #e38628;
   --wood: #eaa56c; --post: #bd6c4a; --red: #e84537; --tap: 56px;
@@ -78,13 +80,15 @@ body { background: #4a8f4b; }
 
 /* ---- the main button: a signpost. Sack yellow when it has work to do, flat stone when it has none ---- */
 #foot { position: absolute; left: 8px; right: 8px; top: 446px; height: 58px; display: flex; justify-content: center; align-items: center; gap: 10px; }
-#main, #frame .tut-next, #frame .tut-go { position: relative; flex: 0 1 280px; min-width: 160px; height: 58px; background: var(--sack); color: var(--ink);
+#main, #frame .tut-next, #frame .tut-go { position: relative; flex: 0 1 280px; min-width: 156px; height: 58px; background: var(--sack); color: var(--ink);
   box-shadow: var(--edge), inset 0 2px 0 #ffe7a6, inset 0 -6px 0 var(--shade); font: 700 33px/50px "Pixelify Sans", monospace; white-space: nowrap; }
 #main::before, #main::after { content: ""; position: absolute; top: 100%; width: 8px; height: 6px; margin-top: 2px; background: var(--post);
   box-shadow: 2px 0 0 var(--ink), -2px 0 0 var(--ink); }
 #main::before { left: 24px; }
 #main::after { right: 24px; }
 #main.dull { background: var(--stone); box-shadow: var(--edge); line-height: 54px; }
+/* a label too long for its button (the button shares the row with Share) steps down to the smallest size, set by paint() */
+#main.tight { font-size: 22px; }
 #frame[data-w="320"].v-result #main { font-size: 22px; }
 
 /* ---- the result: a notice with the headline and the bags, then the village and the piles ---- */

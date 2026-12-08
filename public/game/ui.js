@@ -144,6 +144,8 @@
     put($('par'), 'Par ' + s.par); put($('count'), 'Bags ' + g.bags);
     for (i = 0; (b = canalEl(i)); i++) { b.classList.toggle('dam', !!g.dams[i]); b.setAttribute('aria-pressed', g.dams[i] ? 'true' : 'false'); }
     main.textContent = m.label; main.classList.toggle('dull', !m.live);
+    main.classList.remove('tight');
+    if (main.scrollWidth > main.clientWidth + 1) main.classList.add('tight');
     if (strip.textContent !== text) {
       strip.textContent = '';
       if (text) { plate = document.createElement('span'); plate.textContent = text; strip.appendChild(plate); }

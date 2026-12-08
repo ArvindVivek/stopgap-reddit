@@ -1,4 +1,4 @@
 /* Stopgap's Reddit touch, in the game's own look: a small wooden key beside Next day. */
-#share { flex: none; width: 128px; height: 52px; padding: 0 4px; font: 400 22px/22px "Pixelify Sans", monospace; text-wrap: balance; }
+#share { flex: none; width: 132px; height: 52px; padding: 0 6px; font: 400 22px/22px "Pixelify Sans", monospace; text-wrap: balance; }
 #share[hidden] { display: none; }
 #share:disabled { opacity: 0.75; }
