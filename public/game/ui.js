@@ -135,7 +135,9 @@
   }
   function startDay(day) {
     calm();
-    state.day = day; state.game = L.createGame(day); state.practice = false; state.crowd = null; state.leak = null; state.moved = false; state.flags = 0;
+    // The numbers belong to the day they came for: a reopened post's replay may land before this first start.
+    if (day !== state.day) state.crowd = null;
+    state.day = day; state.game = L.createGame(day); state.practice = false; state.leak = null; state.moved = false; state.flags = 0;
     Art.land($('land'), W, day);
     show('play');
     Core.reportDay(day);
@@ -161,6 +163,7 @@
     state.game = next; state.leak = null; state.flow = null; state.village = false; state.said = ''; state.moved = true;
     if (!on && !state.practice && !state.lifted) { state.lifted = true; Core.store.set(SLUG + ':lifted', true); }
     if (on) Core.sound.play(PLACE, { vol: 0.35 }); else Core.sound.play('undo', { vol: 0.35, vary: 0.05 });
+    keepToday();
     paint();
     Core.fx.pop(b.firstChild, { steps: 3 });
   }
@@ -314,9 +317,22 @@
   // A day already finished (the record holds its dams) opens on its result, not on a fresh map, so a reload
   // or a second visit never plays it again. The test is replayed through the rules, so the score matches.
   var restored = null;
+  // A day part played is kept too, for today only (never a replay of another day), so a reopened post resumes it.
+  var TODAY = state.day;
+  function keepToday() {
+    if (state.practice || state.day !== TODAY || state.game.phase !== 'plan') return;
+    Core.store.set(SLUG + ':today', { day: TODAY, dams: state.game.dams.slice() });
+  }
+  function resumeDay() {
+    var part = Core.store.get(SLUG + ':today', null), i;
+    if (!part || part.day !== state.day || !part.dams || part.dams.length !== state.game.dams.length) return;
+    for (i = 0; i < part.dams.length; i++) if (part.dams[i]) state.game = L.act(state.game, { type: 'toggle', canal: i });
+    state.moved = true;
+    buildCanals(); paint();
+  }
   function restoreDay() {
     var kept = Core.store.get(SLUG + ':done:' + state.day, null), i;
-    if (!kept || !kept.dams || kept.dams.length !== state.game.dams.length) return;
+    if (!kept || !kept.dams || kept.dams.length !== state.game.dams.length) { resumeDay(); return; }
     for (i = 0; i < kept.dams.length; i++) if (kept.dams[i]) state.game = L.act(state.game, { type: 'toggle', canal: i });
     state.game = L.act(state.game, { type: 'sluice' });
     if (state.game.phase !== 'done') { startDay(state.day); return; }

@@ -113,6 +113,26 @@ test('a finished day reopens on its result after a reload, even with the browser
   expect(errors).toEqual([]);
 });
 
+test('a part-played day resumes after a reload, even with the browser storage wiped', async ({ page }) => {
+  const calls = await mockApi(page);
+  await page.goto(URL);
+  await page.waitForSelector('body:not(.booting)');
+  await page.waitForSelector('.canal');
+  await page.click('.canal[data-i="0"]');
+  await page.click('.canal[data-i="1"]');
+  await expect(page.locator('.canal.dam')).toHaveCount(2);
+  const bags = await page.locator('#count').textContent();
+  await expect.poll(() => calls.store.length, { timeout: 10_000 }).toBeGreaterThan(0);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForSelector('body:not(.booting)');
+  await page.waitForSelector('.canal');
+  await expect(page.locator('#count')).toHaveText(bags ?? '');
+  await expect(page.locator('.canal.dam')).toHaveCount(2);
+  await expect(page.locator('#frame')).not.toHaveClass(/v-result/);
+  expect(calls.done).toHaveLength(0);
+});
+
 test('with only a couple of real players the panel says so instead of drawing piles', async ({ page }, info) => {
   await mockApi(page, { players: 1 });
   await page.goto(URL);

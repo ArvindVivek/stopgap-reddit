@@ -31,7 +31,7 @@ export function crowdOf(stats: Stats, loggedIn: boolean, narrow = false): Crowd 
   return { players: stats.players, counts: stats.markCounts, line: statsLine(stats, loggedIn, narrow) };
 }
 
-type GameUi = { setStats(crowd: Crowd): void; restored(): { share: string } | null; ready: Promise<unknown> };
+type GameUi = { setStats(crowd: Crowd): void };
 
 export function mountGame(shell: Shell, _core: CoreApi): void {
   const frame = document.getElementById('frame');
@@ -41,7 +41,7 @@ export function mountGame(shell: Shell, _core: CoreApi): void {
 
   let stats: Stats | null = null;
   let share: string | null = null;
-  let finished = !!shell.init?.stats;
+  let finished = false;
   let shared = !!shell.init?.commented;
   const narrow = () => frame.dataset.w === '320';
 
@@ -65,17 +65,8 @@ export function mountGame(shell: Shell, _core: CoreApi): void {
     render();
   };
 
-  // A finished day reopens on its result; the server's numbers for it come with /api/init.
-  void ui?.ready.then(() => {
-    const back = ui.restored();
-    if (back && shell.init?.stats) {
-      finished = true;
-      share = back.share;
-      setStats(shell.init.stats);
-    }
-  });
-
   shell.onFinish((f: Finish) => {
+    // A reopened post sends its kept finish again with restored: true; the game is already on its result.
     finished = true;
     if (f.share) share = f.share;
     if (f.stats) setStats(f.stats);
