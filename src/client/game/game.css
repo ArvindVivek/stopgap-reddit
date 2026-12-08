@@ -1,0 +1,6 @@
+/* Stopgap's Reddit touches, in the game's own look: a small wooden key beside Next day. */
+#share { flex: none; width: 128px; height: 52px; padding: 0 4px; font: 400 22px/22px "Pixelify Sans", monospace; text-wrap: balance; }
+#share[hidden] { display: none; }
+#share:disabled { opacity: 0.75; }
+/* The numbers line can run to two lines; the game's own thread paper is two lines tall already. */
+#frame #thread { line-height: 24px; }

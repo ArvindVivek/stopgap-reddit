@@ -242,7 +242,7 @@
   function win() {
     var sum = L.summary(state.game), t0 = Date.now(), fired = false, i, h;
     state.busy = 'win'; state.flags = Core.still ? HOUSES : 1;
-    if (!state.practice) Core.report('done', { score: sum.bags, mark: sum.mark });
+    if (!state.practice) Core.report('done', { score: sum.bags, mark: sum.mark, share: sum.shareLine });
     Core.sound.stop('right');
     for (i = 0; i < HOUSES; i++) Core.sound.climb('right', i, { vol: 0.7, delay: i * GAP });
     paint();
