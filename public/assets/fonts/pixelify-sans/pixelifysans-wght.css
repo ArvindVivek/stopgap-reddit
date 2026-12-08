@@ -1,0 +1,8 @@
+/* Pixelify Sans, loaded as a file from the app's own origin. The license is beside this file. */
+@font-face {
+  font-family: "Pixelify Sans";
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: block;
+  src: url("/assets/fonts/pixelify-sans/pixelifysans-wght.ttf") format("truetype");
+}

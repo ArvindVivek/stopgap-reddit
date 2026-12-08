@@ -1,0 +1,143 @@
+/* Stopgap: a bright pixel town seen from above. Everything sits on a 2 px grid: no blur, no curves,
+   no fades. Outlines are 2 px of the darkest color with the corners left out, as a pixel would cut them. */
+body { background: #4a8f4b; }
+#frame {
+  --grass: #84c669; --ink: #3f2631; --stone: #c0cbdc; --water: #009adc; --cream: #fff1d0; --sack: #fdbe53; --shade: #e38628;
+  --wood: #eaa56c; --post: #bd6c4a; --red: #e84537; --tap: 56px;
+  --edge: 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 2px 0 var(--ink), 0 -2px 0 var(--ink);
+  --tut-line: #ffffff; --tut-corner: 0px; --tut-dim: transparent;
+  background: var(--grass); color: var(--ink); font: 400 22px/24px "Pixelify Sans", monospace;
+}
+#frame[data-w="320"] { --tap: 48px; }
+:where(#frame) p, :where(#frame) h1, :where(#frame) h2 { margin: 0; font: inherit; }
+#frame canvas { display: block; image-rendering: pixelated; }
+/* this face joins f and i into one shape that reads as another letter: every letter stands alone */
+#frame, #frame * { font-variant-ligatures: none !important; }
+#frame button { border: 0; border-radius: 0; padding: 0; }
+/* the face draws its 5 as an S, so every 5 on screen is a drawn one: five squares by seven, eleven squares to the em */
+.five { display: inline-block; width: calc(5em / 11); height: calc(7em / 11); margin: 0 calc(1em / 11) 0 calc(0.5em / 11);
+  background: var(--five) 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
+.five.b { width: 0.5em; background-image: var(--five-b); }
+#land { position: absolute; left: 0; top: 0; }
+
+/* ---- planks, papers and keys: the three plain grounds every word sits on ---- */
+.plank { background: var(--wood); box-shadow: var(--edge), inset 0 -4px 0 var(--post); white-space: nowrap; }
+.paper { background: var(--cream); box-shadow: var(--edge); }
+.key { background: var(--wood); box-shadow: var(--edge), inset 0 -4px 0 var(--post); font: 400 22px/44px "Pixelify Sans", monospace; }
+
+/* ---- the signs: name, day, help and sound, planted in the grass ---- */
+#signs { position: absolute; left: 8px; right: 6px; top: 4px; height: 48px; display: flex; align-items: flex-start; gap: 8px; }
+#name { position: relative; height: 40px; padding: 0 10px; font: 700 33px/36px "Pixelify Sans", monospace; }
+#frame[data-w="320"] #name { font-size: 22px; padding: 0 8px; }
+#day { position: relative; height: 32px; margin-top: 6px; padding: 0 6px; line-height: 28px; }
+/* each sign stands on a post */
+#name::after, #day::after { content: ""; position: absolute; left: 50%; top: 100%; width: 6px; height: 8px; margin: 2px 0 0 -3px;
+  background: var(--post); box-shadow: 2px 0 0 var(--ink), -2px 0 0 var(--ink); }
+#help { width: 48px; height: 48px; margin-left: auto; font: 700 33px/42px "Pixelify Sans", monospace; }
+#sound { width: 48px; height: 48px; background: var(--wood) var(--snd-on) center 11px / 24px 22px no-repeat; image-rendering: pixelated; }
+#sound.off { background-image: var(--snd-off); }
+
+#goal { position: absolute; left: 8px; right: 8px; top: 56px; height: 52px; padding: 2px 6px; font-weight: 700; text-align: center; text-wrap: balance; }
+
+/* ---- the map ---- */
+#board { position: absolute; left: 0; right: 0; top: 112px; height: 296px; }
+#frame.v-shared #board { top: 110px; height: 272px; }
+#map, #wet { position: absolute; left: 0; top: 0; }
+#par, #count { position: absolute; top: 4px; height: 32px; padding: 0 8px; line-height: 28px; }
+#par { left: 6px; }
+#count { right: 6px; }
+#frame.v-shared #par, #frame.v-shared #count { top: 2px; }
+/* a canal's tap target, with its cost on a plate at the middle of the canal */
+.canal { position: absolute; width: var(--tap); height: var(--tap); background: none; display: grid; place-items: center; }
+.tag { position: relative; display: block; width: 32px; height: 32px; background: var(--cream); box-shadow: var(--edge);
+  font: 700 33px/32px "Pixelify Sans", monospace; text-align: center; }
+/* dammed: the plate turns into a pile of sandbags, one bag showing for each bag it costs */
+.canal.dam .tag { width: 36px; height: 40px; padding-top: 8px; background: var(--bag1) 0 0 / 36px 40px no-repeat; box-shadow: none; image-rendering: pixelated; }
+.canal.dam[data-w="2"] .tag { background-image: var(--bag2); }
+.canal.dam[data-w="3"] .tag { background-image: var(--bag3); }
+/* one way: a blue arrow head on the side the water leaves by */
+.canal[data-way] .tag::after { content: ""; position: absolute; background: center / 100% 100% no-repeat; image-rendering: pixelated; }
+.canal[data-way="r"] .tag::after { left: 100%; top: 50%; width: 14px; height: 22px; margin: -11px 0 0 2px; background-image: var(--head-r); }
+.canal[data-way="l"] .tag::after { right: 100%; top: 50%; width: 14px; height: 22px; margin: -11px 2px 0 0; background-image: var(--head-l); }
+.canal[data-way="d"] .tag::after { top: 100%; left: 50%; width: 22px; height: 14px; margin: 2px 0 0 -11px; background-image: var(--head-d); }
+.canal.dam[data-way="d"] .tag::after { margin-top: 0; }
+#frame.v-shared .canal, #frame.over .canal { pointer-events: none; }
+/* the shared screen: the canal most often first left open keeps its plate or its dam, and wears a white ring */
+.canal.most::before { content: ""; position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px;
+  border: 4px solid #ffffff; box-shadow: 0 0 0 2px var(--ink); pointer-events: none; }
+
+/* ---- the free strip: hints, and the reason a tap was turned away ---- */
+#strip { position: absolute; left: 8px; right: 8px; top: 412px; height: 30px; text-align: center; white-space: nowrap; }
+#strip span { display: inline-block; height: 26px; margin-top: 2px; padding: 0 8px; line-height: 24px; background: var(--cream); box-shadow: var(--edge); }
+
+/* ---- the main button: a signpost. Sack yellow when it has work to do, flat stone when it has none ---- */
+#foot { position: absolute; left: 8px; right: 8px; top: 446px; height: 58px; display: flex; justify-content: center; align-items: center; gap: 10px; }
+#main, #frame .tut-next, #frame .tut-go { position: relative; flex: 0 1 280px; min-width: 160px; height: 58px; background: var(--sack); color: var(--ink);
+  box-shadow: var(--edge), inset 0 2px 0 #ffe7a6, inset 0 -6px 0 var(--shade); font: 700 33px/50px "Pixelify Sans", monospace; white-space: nowrap; }
+#main::before, #main::after { content: ""; position: absolute; top: 100%; width: 8px; height: 6px; margin-top: 2px; background: var(--post);
+  box-shadow: 2px 0 0 var(--ink), -2px 0 0 var(--ink); }
+#main::before { left: 24px; }
+#main::after { right: 24px; }
+#main.dull { background: var(--stone); box-shadow: var(--edge); line-height: 54px; }
+#copy { flex: none; width: 88px; height: 48px; }
+#frame[data-w="320"].v-result #main { font-size: 22px; }
+
+/* ---- the result: a notice with the headline and the bags, then the village and the piles ---- */
+#card { position: absolute; left: 8px; right: 8px; top: 56px; height: 94px; text-align: center; }
+#headline { position: relative; display: inline-block; height: 40px; font: 700 33px/40px "Pixelify Sans", monospace; white-space: nowrap; }
+/* the best mark flies a flag at each end of the headline */
+#card.best #headline::before, #card.best #headline::after { content: ""; position: absolute; top: 10px; width: 16px; height: 18px;
+  background: var(--flag) 0 0 / 16px 18px no-repeat; image-rendering: pixelated; }
+#card.best #headline::before { right: 100%; margin-right: 8px; }
+#card.best #headline::after { left: 100%; margin-left: 8px; }
+#score { display: flex; justify-content: center; align-items: center; gap: 10px; height: 52px; }
+/* the bags, once and large, on a sandbag of their own; par beside them, and under it how far over */
+#bagsN { display: block; min-width: 48px; height: 48px; padding: 0 6px; background: var(--sack); box-shadow: var(--edge), inset 0 -6px 0 var(--shade);
+  font: 700 44px/42px "Pixelify Sans", monospace; text-align: center; }
+#tell { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+#line { height: 22px; line-height: 22px; font-weight: 700; white-space: nowrap; }
+.chip { height: 24px; padding: 0 6px; line-height: 22px; background: var(--stone); box-shadow: var(--edge); white-space: nowrap; }
+#over.par { background: var(--sack); font-weight: 700; }
+
+#chart { position: absolute; left: 0; right: 0; top: 154px; height: 284px; }
+#town { position: absolute; left: 0; top: 0; }
+#piles { position: absolute; left: 8px; right: 8px; top: 98px; height: 186px; }
+#cap { height: 26px; padding-top: 2px; text-align: center; }
+#cols { position: absolute; left: 6px; right: 6px; bottom: 2px; height: 156px; display: flex; justify-content: space-around; align-items: flex-end; }
+.pile { display: flex; flex-direction: column; align-items: center; width: 52px; }
+.pile .you { height: 24px; padding: 0 4px; margin-bottom: 4px; line-height: 22px; font-weight: 700; background: var(--sack); box-shadow: var(--edge); }
+.pile .n { height: 24px; line-height: 24px; }
+.pile .stack { width: 30px; background: var(--sack-spr) 0 0 / 30px 12px repeat-y; image-rendering: pixelated; }
+.pile .lab { height: 26px; line-height: 26px; }
+.pile.par .lab { font-weight: 700; }
+
+/* ---- the shared screen ---- */
+#said { position: absolute; left: 8px; right: 8px; top: 56px; height: 50px; padding: 1px 6px; text-align: center; text-wrap: balance; }
+#thread { position: absolute; left: 8px; right: 8px; top: 386px; height: 50px; padding: 1px 6px; text-align: center; text-wrap: balance; }
+
+/* ---- words that rise from a dam that held ---- */
+.held { padding: 0 4px; font: 700 22px/22px "Pixelify Sans", monospace; color: var(--ink); background: var(--cream); box-shadow: var(--edge); }
+
+/* ---- the tutorial, in the town's own parts ---- */
+#frame .tut-ring { border-radius: 0; outline: 4px solid #ffffff; box-shadow: 0 0 0 6px var(--ink); }
+#frame .tut-veil { background: rgba(63, 38, 49, 0.4); }
+#frame .tut-hand { width: 56px; height: 56px; animation-timing-function: steps(2, end); }
+/* the sentence takes the goal line's place, above the practice map; the count and Skip stand among the signs */
+#frame .tut-bubble { top: 56px !important; left: 8px; right: 8px; height: 52px; padding: 2px 6px; background: var(--cream); color: var(--ink);
+  box-shadow: var(--edge); font: 400 22px/24px "Pixelify Sans", monospace; text-align: center; }
+#frame .tut-say { margin: 0; text-wrap: balance; }
+#frame .tut-row { display: contents; }
+#frame .tut-count { position: absolute; top: -46px; left: 180px; height: 32px; padding: 0 6px; font: 400 22px/28px "Pixelify Sans", monospace;
+  background: var(--wood); box-shadow: var(--edge), inset 0 -4px 0 var(--post); }
+#frame[data-w="320"] .tut-count { left: 118px; }
+#frame .tut-skip { position: absolute; top: -52px; right: 54px; width: 76px; min-width: 0; height: 48px; background: var(--wood); color: var(--ink);
+  box-shadow: var(--edge), inset 0 -4px 0 var(--post); font: 400 22px/44px "Pixelify Sans", monospace; }
+#frame .tut-next { position: absolute; top: 390px; left: calc(50% - 100px); width: 200px; }
+/* the last card sits under the finished practice map, over the strip and the button */
+#frame .tut[data-step="go"] .tut-bubble { top: auto !important; bottom: 4px; height: auto; padding: 2px 8px 6px; }
+#frame .tut[data-step="go"] .tut-row { display: flex; justify-content: center; margin-top: 2px; }
+#frame .tut-go { flex: none; width: 220px; margin: 0; }
+#frame.in-tutorial #goal, #frame.in-tutorial #day, #frame.in-tutorial #help { visibility: hidden; }
+#frame.tut-end #foot, #frame.tut-end #strip { visibility: hidden; }
+/* when a Next key stands in for the hand's timing, it takes the place of the flat main button */
+#frame:has(.tut-next:not([hidden])) #main { visibility: hidden; }
