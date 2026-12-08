@@ -15,8 +15,10 @@ export default defineConfig({
   reporter: 'list',
   use: { baseURL: `http://localhost:${port}`, deviceScaleFactor: 2 },
   projects: [
-    { name: 'inline-390x512', use: { viewport: { width: 390, height: 512 } } },
-    { name: 'phone-320', use: { viewport: { width: 320, height: 512 } } },
+    { name: 'inline-390x512', testIgnore: /fit\.spec/, use: { viewport: { width: 390, height: 512 } } },
+    { name: 'phone-320', testIgnore: /fit\.spec/, use: { viewport: { width: 320, height: 512 } } },
+    // The fit matrix sets its own size and pixel ratio for every test.
+    { name: 'fit-matrix', testMatch: /fit\.spec/ },
   ],
   webServer: {
     command: `node tests/e2e/serve.mjs`,
