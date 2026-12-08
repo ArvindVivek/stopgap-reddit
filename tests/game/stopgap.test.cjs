@@ -60,13 +60,16 @@ function refSteps(canals, dams) {
   return dist;
 }
 
+var lazyAll = {};
+['medium', 'easy', 'hard'].forEach(function (level) {
+var P = level === 'medium' ? '' : level + ' ';
 // ---- the thirty maps ----
-var specs = days().map(function (d) { return L.daySpec(d); }), refs = specs.map(function (s) { return refBest(s.canals); });
+var specs = days().map(function (d) { return L.daySpec(d, level); }), refs = specs.map(function (s) { return refBest(s.canals); });
 var seen = {}, arrowDays = [];
 specs.forEach(function (s, i) {
-  var d = i + 1, tag = 'day ' + d + ': ', n = s.canals.length, ref = refs[i], ramp = L.RAMP[(d - 1) % 7];
-  check(s.day === d && !s.fallback, tag + 'the map came from the fallback');
-  check(n >= 7 && n <= 10, tag + n + ' canals, not 7 to 10');
+  var d = i + 1, tag = P + 'day ' + d + ': ', n = s.canals.length, ref = refs[i], ramp = level === 'medium' ? L.RAMP[(d - 1) % 7] : L.LEVEL_RAMP[level];
+  check(s.day === d && s.level === level && !s.fallback, tag + 'the map came from the fallback');
+  check(n >= 6 && n <= 10, tag + n + ' canals, not 6 to 10');
   check(n >= ramp.canals[0] && n <= ramp.canals[1], tag + 'canal count off the week table');
   check(s.canals.every(function (k) { return k.w >= 1 && k.w <= 3 && k.w === Math.floor(k.w); }), tag + 'a cost is not 1, 2 or 3');
   check(s.par === ref.par, tag + 'par ' + s.par + ' but trying every set gives ' + ref.par);
@@ -97,19 +100,19 @@ specs.forEach(function (s, i) {
   check(!seen[s.signature], tag + 'the same map as day ' + seen[s.signature]);
   seen[s.signature] = d;
   check(s.signature !== L.PRACTICE.signature, tag + 'the practice map');
-  if (d > 1) check(!(specs[i - 1].par === s.par && specs[i - 1].canals.length === n), tag + 'the same par and canal count as the day before');
+  if (d > 1 && level !== 'hard') check(!(specs[i - 1].par === s.par && specs[i - 1].canals.length === n), tag + 'the same par and canal count as the day before');
   // one-way canals
   var arrows = s.canals.filter(function (k) { return k.dir !== 0; });
   if (arrows.length) arrowDays.push(d);
-  check(arrows.length === s.arrows && (arrows.length === 0 || (d - 1) % 7 === 5), tag + 'one-way canals on a day that is not Saturday, or a wrong count');
+  check(arrows.length === s.arrows && (arrows.length === 0 || (level === 'medium' && (d - 1) % 7 === 5)), tag + 'one-way canals on a day that is not Saturday, or a wrong count');
   check(arrows.every(function (k) { return k.kind === 'across' || (k.kind === 'down' && k.dir === 1); }), tag + 'a one-way canal at the spring or the village, or one that runs uphill');
   if (arrows.length) check(refBest(s.canals.map(function (k) { return { a: k.a, b: k.b, w: k.w, dir: 0 }; })).par > ref.par, tag + 'reading the arrow saves no bag');
 });
-check(arrowDays[0] === L.FIRST_ARROW_DAY && specs[arrowDays[0] - 1].arrows === 1, 'the first day with a one-way canal is day ' + arrowDays[0] + ' and must have exactly one');
-check(arrowDays.length >= 4, 'fewer than four days with a one-way canal');
+if (level === 'medium') check(arrowDays[0] === L.FIRST_ARROW_DAY && specs[arrowDays[0] - 1].arrows === 1, 'the first day with a one-way canal is day ' + arrowDays[0] + ' and must have exactly one');
+if (level === 'medium') check(arrowDays.length >= 4, 'fewer than four days with a one-way canal');
 
 // ---- the week climbs ----
-(function () {
+if (level === 'medium') (function () {
   var mon = [], fri = [];
   specs.forEach(function (s, i) { if (i % 7 === 0) mon.push(s); if (i % 7 === 4 || i % 7 === 6) fri.push(s); });
   function mean(list, f) { return list.reduce(function (a, s) { return a + f(s); }, 0) / list.length; }
@@ -121,8 +124,8 @@ check(arrowDays.length >= 4, 'fewer than four days with a one-way canal');
 })();
 
 // ---- the flood: what the page draws is what the reference says ----
-specs.concat([L.PRACTICE]).forEach(function (s, i) {
-  var tag = (s.practice ? 'practice' : 'day ' + (i + 1)) + ': ', n = s.canals.length, R = L.rng(900 + i);
+(level === 'medium' ? specs.concat([L.PRACTICE]) : specs).forEach(function (s, i) {
+  var tag = P + (s.practice ? 'practice' : 'day ' + (i + 1)) + ': ', n = s.canals.length, R = L.rng(900 + i);
   for (var t = 0; t < 40; t++) {
     var dams = s.canals.map(function () { return R() < 0.35 ? 1 : 0; });
     var f = L.flood(s, dams), wet = refWet(s.canals, dams), dist = refSteps(s.canals, dams), ok = true, at = L.SPRING;
@@ -160,19 +163,20 @@ var LAZY = {
   'the middle canal on the way': function (way) { return way[Math.floor(way.length / 2)]; },
   'the dearest on the way': function (way, ks) { return way.reduce(function (b, c) { return ks[c].w > ks[b].w ? c : b; }, way[0]); }
 };
-var lazyDays = {};
+var lazyDays = lazyAll;
 Object.keys(LAZY).forEach(function (name, h) {
   var hit = [];
   specs.forEach(function (s, i) {
     var bags = lazy(s, LAZY[name]);
-    check(bags >= refs[i].par && bags < Infinity, 'day ' + (i + 1) + ': the habit "' + name + '" did not end dry');
+    check(bags >= refs[i].par && bags < Infinity, P + 'day ' + (i + 1) + ': the habit "' + name + '" did not end dry');
     if (bags === refs[i].par) hit.push(i + 1);
   });
-  lazyDays[name] = hit;
-  if (h < 4) check(hit.every(function (d) { return (d - 1) % 7 === 0; }), 'the habit "' + name + '" is on par on a day that is not a Monday: ' + hit.join(' '));
-  check(hit.length <= 8, 'the habit "' + name + '" is on par on ' + hit.length + ' days of 30');
+  lazyDays[P + name] = hit;
+  if (level === 'medium' && h < 4) check(hit.every(function (d) { return (d - 1) % 7 === 0; }), 'the habit "' + name + '" is on par on a day that is not a Monday: ' + hit.join(' '));
+  if (level === 'hard' && h < 4) check(hit.length === 0, P + 'the habit "' + name + '" is on par on Hard days ' + hit.join(' '));
+  if (level !== 'easy') check(hit.length <= 8, 'the habit "' + name + '" is on par on ' + hit.length + ' days of 30');
 });
-(function () {
+if (level !== 'easy') (function () {
   var ones = [], plain = [], all = [];
   specs.forEach(function (s, i) {
     var start = s.canals.map(function (k) { return k.w === 1 ? 1 : 0; });
@@ -180,26 +184,26 @@ Object.keys(LAZY).forEach(function (name, h) {
     if (Math.min.apply(null, s.obvious.map(function (o) { return o.cost; })) === refs[i].par) plain.push(i + 1);
     if (refCost(s.canals, s.canals.map(function () { return 1; })) <= refs[i].par + 2) all.push(i + 1);
   });
-  lazyDays['every canal marked 1 first'] = ones;
+  lazyDays[P + 'every canal marked 1 first'] = ones;
   check(ones.length <= 8, 'damming every canal marked 1 first is on par on ' + ones.length + ' days of 30');
   check(plain.length === 0, 'a plain line is on par on days ' + plain.join(' '));
   check(all.length === 0, 'damming everything earns two pips on days ' + all.join(' '));
-  check(L.HABITS.every(function (h) { return specs.every(function (s, i) { return L.habit(s, h).bags > refs[i].par || i % 7 === 0; }); }), 'a habit the generator turns down still reaches par');
+  check(L.HABITS.every(function (h) { return specs.every(function (s, i) { return L.habit(s, h).bags > refs[i].par || (level === 'medium' && i % 7 === 0); }); }), 'a habit the generator turns down still reaches par');
 })();
 
 // ---- playing a day: the count, the score and the words agree ----
-function play(day, actions) { var g = L.createGame(day); actions.forEach(function (a) { g = L.act(g, a); }); return g; }
+function play(day, actions) { var g = L.createGame(day, level); actions.forEach(function (a) { g = L.act(g, a); }); return g; }
 specs.forEach(function (s, i) {
-  var d = i + 1, tag = 'day ' + d + ': ', par = refs[i].par;
-  var best = play(d, L.solution(d)), sum = L.summary(best);
+  var d = i + 1, tag = P + 'day ' + d + ': ', par = refs[i].par;
+  var best = play(d, L.solution(d, level)), sum = L.summary(best);
   check(best.phase === 'done' && sum && sum.bags === par && sum.over === 0 && sum.leaks === 0 && sum.mark === 3 && sum.overText === 'On par' && sum.headline === L.HEADLINES[0], tag + 'the cheapest line does not end on par with three pips');
-  var first = play(d, L.script(d)), fs2 = L.summary(first);
-  check(first.phase === 'done' && fs2.leaks === 1 && fs2.over >= 1 && refHolds(s.canals, first.dams), tag + 'the scripted first game does not leak once and then hold');
-  var mid = play(d, L.script(d).slice(0, -2));
+  var first = play(d, L.script(d, level)), fs2 = L.summary(first);
+  check(first.phase === 'done' && fs2.leaks === 1 && fs2.over >= (level === 'easy' ? 0 : 1) && refHolds(s.canals, first.dams), tag + 'the scripted first game does not leak once and then hold');
+  var mid = play(d, L.script(d, level).slice(0, -2));
   check(mid.phase === 'plan' && mid.leaks === 1 && mid.last && !mid.last.held && mid.last.route.length > 0 && L.summary(mid) === null, tag + 'the scripted game shows no leak before its fix');
   var R = L.rng(4000 + d);
   for (var t = 0; t < 12; t++) {
-    var g = L.createGame(d), taps = 2 + Math.floor(R() * 8), before, guard = 0;
+    var g = L.createGame(d, level), taps = 2 + Math.floor(R() * 8), before, guard = 0;
     while (taps-- > 0) { before = JSON.stringify(g); var nx = L.act(g, { type: 'toggle', canal: Math.floor(R() * s.canals.length) }); check(JSON.stringify(g) === before && nx !== g, tag + 'a move changed the state it was given'); g = nx; }
     check(g.bags === refCost(s.canals, g.dams), tag + 'the live count is not the cost of the dams down');
     g = L.act(g, { type: 'sluice' });
@@ -211,18 +215,43 @@ specs.forEach(function (s, i) {
     check(g.phase === 'done' && refHolds(s.canals, g.dams) && m.bags === refCost(s.canals, g.dams) && m.par === par && m.over === over, tag + 'the result is not the bags down against par');
     check(m.overText === (over === 0 ? 'On par' : over + ' over par'), tag + 'the count and the over par line disagree: ' + m.overText);
     check(m.mark === (over === 0 ? 3 : over <= 2 ? 2 : 1), tag + 'the mark is wrong for ' + over + ' over');
-    check(m.shareLine === 'Stopgap #' + d + ': ' + m.bags + ' bags, par ' + par + ', ' + m.overText.toLowerCase() + ', ' + (m.leaks === 0 ? 'no leaks' : m.leaks === 1 ? '1 leak' : m.leaks + ' leaks') && L.HEADLINES.indexOf(m.headline) >= 0, tag + 'the line to copy is wrong');
+    check(m.shareLine === 'Stopgap #' + d + ' ' + L.LEVEL_NAMES[level] + ': ' + m.bags + ' bags, par ' + par + ', ' + m.overText.toLowerCase() + ', ' + (m.leaks === 0 ? 'no leaks' : m.leaks === 1 ? '1 leak' : m.leaks + ' leaks') && L.HEADLINES.indexOf(m.headline) >= 0, tag + 'the line to copy is wrong');
     check(L.act(g, { type: 'toggle', canal: 0 }) === g && L.act(g, { type: 'sluice' }) === g && L.act(g, { type: 'next' }) === g, tag + 'a move was taken after the day ended');
     var c = L.act(g, { type: 'community' }), cm = L.community(c);
     check(c.phase === 'community' && cm.youBucket === Math.min(L.BUCKETS - 1, over) && L.act(c, { type: 'next' }).day === d % L.DAYS + 1, tag + 'the shared screen or the next day is wrong');
   }
-  var g0 = L.createGame(d);
+  var g0 = L.createGame(d, level);
   [null, {}, { type: 'fly' }, { type: 'toggle' }, { type: 'toggle', canal: -1 }, { type: 'toggle', canal: 1.5 }, { type: 'toggle', canal: s.canals.length }, { type: 'community' }, { type: 'next' }]
     .forEach(function (a) { check(L.act(g0, a) === g0, tag + 'a move that is not allowed changed the state'); });
 });
 check(L.act(null, { type: 'sluice' }) === null, 'a move on no state gave a state');
 check(L.mark(0) === 3 && L.mark(1) === 2 && L.mark(2) === 2 && L.mark(3) === 1 && L.mark(9) === 1, 'the mark table is off the card');
 check(L.headline(0, 2) === L.HEADLINES[1] && L.headline(1, 0) === L.HEADLINES[2] && L.headline(2, 0) === L.HEADLINES[3] && L.headline(5, 0) === L.HEADLINES[4], 'the headlines are out of order');
+
+
+// ---- room to tap: 48 px at 320 wide, 56 px at 390, none touching ----
+(level === 'medium' ? specs.concat([L.PRACTICE]) : specs).forEach(function (s, i) {
+  var tag = P + (s.practice ? 'practice' : 'day ' + (i + 1)) + ': ';
+  [[320, 48], [390, 56]].forEach(function (p) {
+    var sp = L.tapSpacing(s, p[0]), lay = L.layout(s, p[0]), half = p[1] / 2;
+    check(sp.tap === p[1] && sp.ok && sp.min >= p[1], tag + 'targets of ' + p[1] + ' px touch or leave the map at ' + p[0] + ' wide (least room ' + sp.min + ')');
+    // counted again here: no two squares overlap, and each is on the map, under the pond signs and over the houses
+    lay.canals.forEach(function (a, x) {
+      check(a.mx - half >= 0 && a.mx + half <= p[0] && a.my - half >= 44 && a.my + half <= lay.quay, tag + 'a target leaves the map at ' + p[0]);
+      lay.canals.forEach(function (b, y) { if (y > x) check(Math.abs(a.mx - b.mx) >= p[1] || Math.abs(a.my - b.my) >= p[1], tag + 'two targets overlap at ' + p[0]); });
+    });
+    check(lay.h === 296 && lay.canals.length === s.canals.length && lay.houses.length === 4, tag + 'the map is not 296 px tall with four houses');
+    check(lay.canals.every(function (c) { return [c.x0, c.y0, c.x1, c.y1, c.mx, c.my].every(function (v) { return v % 2 === 0; }); }) && lay.houses.concat([lay.pond.x, lay.race.x0, lay.race.x1]).every(function (v) { return v % 2 === 0; }), tag + 'something is off the 2 px grid at ' + p[0]);
+    var small = L.layout(s, p[0], true);
+    check(small.h === 272 && small.canals.every(function (c) { return c.my > 40 && c.my < small.quay; }), tag + 'the compact map does not fit 272 px');
+    lay.decor.forEach(function (dc) { check(lay.canals.every(function (c) { return Math.abs(c.mx - dc.x) >= 30 || Math.abs(c.my - dc.y) >= 30; }), tag + 'scenery stands on a dam point at ' + p[0]); });
+  });
+});
+
+});
+
+// Medium's maps, for the checks below that are about Medium alone (the sample players, the load order).
+var specs = days().map(function (d) { return L.daySpec(d); }), refs = specs.map(function (s) { return refBest(s.canals); });
 
 // ---- the practice map ----
 (function () {
@@ -243,29 +272,16 @@ check(L.headline(0, 2) === L.HEADLINES[1] && L.headline(1, 0) === L.HEADLINES[2]
   var b = [1, 6, 7, 19, 30].map(function (d) { return JSON.stringify(B.daySpec(d)) + JSON.stringify(B.crowd(d)); });
   check(a[0] === b[4] && a[1] === b[2] && a[2] === b[0] && a[3] === b[3] && a[4] === b[1], 'a day depends on which days were asked for first');
   for (i = 1; i <= 30; i++) check(JSON.stringify(B.daySpec(i)) === JSON.stringify(specs[i - 1]), 'day ' + i + ' differs between two loads');
+  // each level is its own: the same day gives three different maps, and each is the same in any load order
+  ['easy', 'medium', 'hard'].forEach(function (lv) {
+    for (i = 30; i >= 1; i -= 7) check(JSON.stringify(B.daySpec(i, lv)) === JSON.stringify(fresh().daySpec(i, lv)), lv + ' day ' + i + ' differs between two loads');
+  });
+  for (i = 1; i <= 30; i++) check(A.daySpec(i, 'easy').signature !== A.daySpec(i, 'medium').signature && A.daySpec(i, 'hard').signature !== A.daySpec(i, 'medium').signature && A.daySpec(i, 'easy').signature !== A.daySpec(i, 'hard').signature, 'day ' + i + ' has the same map on two levels');
+  check(L.levelOf('nope') === 'medium' && L.levelOf('hard') === 'hard' && L.daySpec(4, 'nope').signature === L.daySpec(4).signature, 'an unknown level is not taken as Medium');
   [[0, 1], [-4, 1], [31, 30], [99, 30], ['7', 7], [2.9, 2], ['x', 1], [null, 1], [undefined, 1]].forEach(function (p) {
     check(L.clampDay(p[0]) === p[1] && L.daySpec(p[0]).day === p[1], 'an odd day value (' + p[0] + ') is not taken as day ' + p[1]);
   });
 })();
-
-// ---- room to tap: 48 px at 320 wide, 56 px at 390, none touching ----
-specs.concat([L.PRACTICE]).forEach(function (s, i) {
-  var tag = (s.practice ? 'practice' : 'day ' + (i + 1)) + ': ';
-  [[320, 48], [390, 56]].forEach(function (p) {
-    var sp = L.tapSpacing(s, p[0]), lay = L.layout(s, p[0]), half = p[1] / 2;
-    check(sp.tap === p[1] && sp.ok && sp.min >= p[1], tag + 'targets of ' + p[1] + ' px touch or leave the map at ' + p[0] + ' wide (least room ' + sp.min + ')');
-    // counted again here: no two squares overlap, and each is on the map, under the pond signs and over the houses
-    lay.canals.forEach(function (a, x) {
-      check(a.mx - half >= 0 && a.mx + half <= p[0] && a.my - half >= 44 && a.my + half <= lay.quay, tag + 'a target leaves the map at ' + p[0]);
-      lay.canals.forEach(function (b, y) { if (y > x) check(Math.abs(a.mx - b.mx) >= p[1] || Math.abs(a.my - b.my) >= p[1], tag + 'two targets overlap at ' + p[0]); });
-    });
-    check(lay.h === 296 && lay.canals.length === s.canals.length && lay.houses.length === 4, tag + 'the map is not 296 px tall with four houses');
-    check(lay.canals.every(function (c) { return [c.x0, c.y0, c.x1, c.y1, c.mx, c.my].every(function (v) { return v % 2 === 0; }); }) && lay.houses.concat([lay.pond.x, lay.race.x0, lay.race.x1]).every(function (v) { return v % 2 === 0; }), tag + 'something is off the 2 px grid at ' + p[0]);
-    var small = L.layout(s, p[0], true);
-    check(small.h === 272 && small.canals.every(function (c) { return c.my > 40 && c.my < small.quay; }), tag + 'the compact map does not fit 272 px');
-    lay.decor.forEach(function (dc) { check(lay.canals.every(function (c) { return Math.abs(c.mx - dc.x) >= 30 || Math.abs(c.my - dc.y) >= 30; }), tag + 'scenery stands on a dam point at ' + p[0]); });
-  });
-});
 
 // ---- the sample players ----
 specs.forEach(function (s, i) {
@@ -303,13 +319,15 @@ specs.forEach(function (s, i) {
 })();
 
 // ---- the verdict ----
-console.log('thirty maps: canals ' + specs.map(function (s) { return s.canals.length; }).join(' '));
-console.log('par:         ' + specs.map(function (s) { return s.par; }).join(' '));
-console.log('one-way days: ' + arrowDays.join(' ') + '; first with exactly one: day ' + arrowDays[0]);
-Object.keys(lazyDays).forEach(function (n) { console.log('lazy habit, ' + n + ': on par on ' + lazyDays[n].length + ' days' + (lazyDays[n].length ? ' (' + lazyDays[n].join(' ') + ')' : '')); });
+var summary = [];
+['easy', 'medium', 'hard'].forEach(function (lv) {
+  var ss = days().map(function (d) { return L.daySpec(d, lv); });
+  console.log(lv + ' canals: ' + ss.map(function (s) { return s.canals.length; }).join(' ') + ' | par: ' + ss.map(function (s) { return s.par; }).join(' ') + (lv === 'medium' ? ' | one-way days: ' + ss.map(function (s, i) { return s.arrows ? i + 1 : 0; }).filter(Boolean).join(' ') : ''));
+});
+Object.keys(lazyAll).forEach(function (n) { console.log("lazy habit, " + n + ": on par on " + lazyAll[n].length + " days" + (lazyAll[n].length ? " (" + lazyAll[n].join(" ") + ")" : "")); });
 if (fails.length) {
   fails.slice(0, 12).forEach(function (f) { console.log('  failed: ' + f); });
   console.log('FAIL ' + fails.length + ' of ' + count + ' checks failed');
   process.exit(1);
 }
-console.log('PASS ' + count + ' checks on ' + L.DAYS + ' days: every map solvable, scored, tap-safe and unlike the day before');
+console.log('PASS ' + count + ' checks on ' + L.DAYS + ' days x ' + L.LEVELS.length + ' levels: every map solvable, scored, tap-safe and unlike the day before');

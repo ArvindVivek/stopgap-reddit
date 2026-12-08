@@ -51,6 +51,19 @@
     { name: 'Saturday',  canals: [9, 10],  par: [4, 6], gap: [1, 2], keep: 0.78, oneWay: 2, easy: false },
     { name: 'Sunday',    canals: [10, 10], par: [5, 6], gap: [1, 1], keep: 0.80, oneWay: 0, easy: false }
   ];
+  // ---------- the levels ----------
+  // Medium is the week table above, as it always was. Easy and Hard have one row for every day of the week:
+  // Easy is a small map (6 or 7 canals) whose plain lines may well be par; Hard is Sunday's full map (10 canals,
+  // par 5 or 6, decoys only one bag over par) every day of the week.
+  var LEVELS = ['easy', 'medium', 'hard'];
+  var LEVEL_NAMES = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+  var LEVEL_RAMP = {
+    easy: { name: 'Easy',  canals: [6, 7],   par: [3, 4], gap: [1, 9], keep: 0.60, oneWay: 0, easy: true },
+    hard: { name: 'Hard',  canals: [10, 10], par: [5, 6], gap: [1, 1], keep: 0.80, oneWay: 0, easy: false }
+  };
+  // Added to every seed, so a level's maps are its own. Medium's is 0: its maps are unchanged.
+  var LEVEL_SALT = { easy: 1000003, medium: 0, hard: 2000029 };
+  function levelOf(level) { return LEVELS.indexOf(level) >= 0 ? level : 'medium'; }
   var CANALS_MAX = 10, LINES_MAX = 3, DAMS_MIN = 2, DAMS_MAX = 4, DAYS = 30, FIRST_ARROW_DAY = 6;
 
   function clampDay(day) {
@@ -297,29 +310,32 @@
 
   var DECOR = ['tree', 'pine', 'bush', 'flowers', 'mushrooms'];
   var specCache = {};
-  function daySpec(day) {
-    day = clampDay(day);
-    if (specCache[day]) return specCache[day];
-    var weekday = (day - 1) % 7, ramp = RAMP[weekday], found = null, attempts = 0, fallback = false, taken = {}, d;
-    for (d = 1; d < day; d++) taken[daySpec(d).signature] = true;      // no map comes twice in the month
+  function daySpec(day, level) {
+    day = clampDay(day); level = levelOf(level);
+    var key = level + ':' + day;
+    if (specCache[key]) return specCache[key];
+    var weekday = (day - 1) % 7, ramp = level === 'medium' ? RAMP[weekday] : LEVEL_RAMP[level], found = null, attempts = 0, fallback = false, taken = {}, d;
+    var salt = LEVEL_SALT[level];
+    for (d = 1; d < day; d++) taken[daySpec(d, level).signature] = true;      // no map comes twice in the month
     taken[PRACTICE.signature] = true;
-    var prev = day > 1 ? daySpec(day - 1) : null;
-    var arrows = !ramp.oneWay ? 0 : day === FIRST_ARROW_DAY ? 1 : Math.min(ramp.oneWay, 1 + hash32(day * 13) % 2);
-    function fits(m) {            // not a map already used, and not the same numbers as the day before
+    var prev = day > 1 ? daySpec(day - 1, level) : null;
+    var arrows = !ramp.oneWay ? 0 : level === 'medium' && day === FIRST_ARROW_DAY ? 1 : Math.min(ramp.oneWay, 1 + hash32(day * 13) % 2);
+    function fits(m) {            // not a map already used, and (but on Hard) not the same numbers as the day before
       if (!m || taken[signature(m.canals)]) return false;
-      return !(prev && prev.par === m.par && prev.canals.length === m.canals.length);
+      // Hard has only two kinds of map (10 canals, par 5 or 6), so it cannot also demand a different pair every day.
+      return level === 'hard' || !(prev && prev.par === m.par && prev.canals.length === m.canals.length);
     }
-    while (!found && attempts < 40000) {
-      found = tryMap(rng(day * 7919 + attempts * 104729 + 17), ramp, arrows); attempts++;
+    while (!found && attempts < (level === 'hard' ? 150000 : 40000)) {
+      found = tryMap(rng(day * 7919 + attempts * 104729 + 17 + salt), ramp, arrows); attempts++;
       if (!fits(found)) found = null;
     }
     if (!found) {                 // never reached for days 1 to 30 (tested); keeps the page alive if the table is edited
       fallback = true;
       var loose = { name: ramp.name, canals: [7, CANALS_MAX], par: [3, 6], gap: [1, 9], keep: 0.72, oneWay: 0, easy: true };
-      while (!found) { found = tryMap(rng(day * 7919 + attempts * 104729 + 17), loose, 0); attempts++; if (found && taken[signature(found.canals)]) found = null; }
+      while (!found) { found = tryMap(rng(day * 7919 + attempts * 104729 + 17 + salt), loose, 0); attempts++; if (found && taken[signature(found.canals)]) found = null; }
       arrows = 0;
     }
-    var spec = { day: day, practice: false, weekday: weekday, weekdayName: ramp.name, canals: found.canals, par: found.par, lines: found.lines,
+    var spec = { day: day, level: level, practice: false, weekday: weekday, weekdayName: ramp.name, canals: found.canals, par: found.par, lines: found.lines,
       obvious: found.obvious, gap: found.gap, arrows: arrows, signature: signature(found.canals), attempts: attempts, fallback: fallback, decor: [] };
     // scenery in the cells between canals. col -1 is the left margin and col COLS - 1 the right one,
     // used only where no canal runs beside it.
@@ -336,7 +352,7 @@
       if (c === COLS - 1 && beside(COLS - 1, band)) continue;
       spec.decor.push({ band: band, col: c, kind: kind });
     }
-    specCache[day] = spec;
+    specCache[key] = spec;
     return spec;
   }
 
@@ -393,15 +409,15 @@
   }
 
   // ---------- the game ----------
-  function specOf(state) { return state && state.practice ? PRACTICE : daySpec(state ? state.day : 1); }
+  function specOf(state) { return state && state.practice ? PRACTICE : daySpec(state ? state.day : 1, state && state.level); }
   function newGame(spec) {
-    return { day: spec.day, practice: !!spec.practice, phase: 'plan', dams: zeros(spec.canals.length), bags: 0, leaks: 0, opens: 0,
+    return { day: spec.day, level: spec.level || 'medium', practice: !!spec.practice, phase: 'plan', dams: zeros(spec.canals.length), bags: 0, leaks: 0, opens: 0,
       firstDams: null, last: null, result: null };
   }
-  function createGame(day) { return newGame(daySpec(day)); }
+  function createGame(day, level) { return newGame(daySpec(day, level)); }
   function practiceGame() { return newGame(PRACTICE); }
   function clone(s) {
-    return { day: s.day, practice: s.practice, phase: s.phase, dams: s.dams.slice(), bags: s.bags, leaks: s.leaks, opens: s.opens,
+    return { day: s.day, level: s.level, practice: s.practice, phase: s.phase, dams: s.dams.slice(), bags: s.bags, leaks: s.leaks, opens: s.opens,
       firstDams: s.firstDams ? s.firstDams.slice() : null,
       last: s.last ? { held: s.last.held, route: s.last.route.slice(), dams: s.last.dams.slice() } : null,
       result: s.result ? { bags: s.result.bags, leaks: s.result.leaks, par: s.result.par, over: s.result.over, line: s.result.line } : null };
@@ -447,7 +463,7 @@
         s = clone(state); s.phase = 'community'; return s;
       case 'next':
         if (state.phase !== 'community') return state;
-        return createGame(state.day % DAYS + 1);
+        return createGame(state.day % DAYS + 1, state.level);
       default:
         return state;
     }
@@ -551,7 +567,7 @@
     if (!state || !state.result) return null;
     var r = state.result, text = overText(r.over);
     return { bags: r.bags, par: r.par, over: r.over, leaks: r.leaks, mark: mark(r.over), headline: headline(r.over, r.leaks), overText: text,
-      shareLine: 'Stopgap #' + state.day + ': ' + r.bags + ' bags, par ' + r.par + ', ' + text.toLowerCase() + ', ' + leakText(r.leaks) };
+      shareLine: 'Stopgap #' + state.day + ' ' + LEVEL_NAMES[levelOf(state.level)] + ': ' + r.bags + ' bags, par ' + r.par + ', ' + text.toLowerCase() + ', ' + leakText(r.leaks) };
   }
 
   // The shared pictures: the sample players' figures with the player's own folded in.
@@ -564,13 +580,13 @@
 
   // ---------- scripted games ----------
   // A cheapest line, straight in: par with no leak.
-  function solution(day) {
-    var spec = daySpec(day);
+  function solution(day, level) {
+    var spec = daySpec(day, level);
     return spec.lines[0].map(function (c) { return { type: 'toggle', canal: c }; }).concat([{ type: 'sluice' }]);
   }
   // A believable first game: the cheapest plain line with one dam forgotten, a leak, then the fix.
-  function script(day) {
-    var spec = daySpec(day), obv = spec.obvious.slice().sort(function (p, q) { return p.cost - q.cost; })[0];
+  function script(day, level) {
+    var spec = daySpec(day, level), obv = spec.obvious.slice().sort(function (p, q) { return p.cost - q.cost; })[0];
     var dams = damsFrom(spec, obv.canals), i;
     for (i = 0; i < dams.length; i++) {              // drop any dam the line does not need
       if (!dams[i]) continue;
@@ -584,6 +600,7 @@
   }
 
   var api = {
+    LEVELS: LEVELS, LEVEL_NAMES: LEVEL_NAMES, LEVEL_RAMP: LEVEL_RAMP, levelOf: levelOf,
     COLS: COLS, ROWS: ROWS, SPRING: SPRING, VILLAGE: VILLAGE, NODES: NODES, DAYS: DAYS, RAMP: RAMP, VIEW: VIEW, WIDTHS: WIDTHS,
     CANALS_MAX: CANALS_MAX, LINES_MAX: LINES_MAX, DAMS_MIN: DAMS_MIN, DAMS_MAX: DAMS_MAX, FIRST_ARROW_DAY: FIRST_ARROW_DAY,
     CROWD_SIZE: CROWD_SIZE, BUCKETS: BUCKETS, HEADLINES: HEADLINES, HABITS: HABITS, PRACTICE: PRACTICE,
