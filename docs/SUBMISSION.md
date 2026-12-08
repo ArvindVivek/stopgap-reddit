@@ -48,9 +48,9 @@ No, N/A.
 
 - Reddit username: u/Individual-Job-9355
 - Post title pattern: "Stopgap #N: keep the village dry"
-- App page: https://developers.reddit.com/apps/stopgap-daily (version 0.0.1, uploaded)
+- App page: https://developers.reddit.com/apps/stopgap-daily (version 0.0.2)
 - Test subreddit: https://www.reddit.com/r/stopgap_daily_dev
-- Test post: TODO (the install trigger should have made "Stopgap #1: keep the village dry" in the test subreddit; not yet seen)
+- Test post: https://www.reddit.com/r/stopgap_daily_dev/comments/1yfq6n1
 
 ## Images
 
