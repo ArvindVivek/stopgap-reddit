@@ -14,12 +14,14 @@ export type MockOptions = {
   down?: boolean;
   /** Players the server already counted before this one finishes. Default 12. */
   players?: number;
+  /** Today's puzzle number as the post gives it. Default 3. */
+  day?: number;
 };
 
 export type Calls = { done: unknown[]; comment: unknown[]; store: unknown[] };
 
 export async function mockApi(page: Page, opts: MockOptions = {}): Promise<Calls> {
-  const { username = 'alice', down = false, players = STATS.players } = opts;
+  const { username = 'alice', down = false, players = STATS.players, day = DAY } = opts;
   const calls: Calls = { done: [], comment: [], store: [] };
   // What the server remembers between loads of the page, as the real one does.
   let record: Record<string, unknown> = {};
@@ -34,7 +36,7 @@ export async function mockApi(page: Page, opts: MockOptions = {}): Promise<Calls
     if (down) return json(route, { ok: false, error: 'down' }, 500);
     switch (url.pathname) {
       case '/api/init': {
-        const init: InitResponse = { day: DAY, username, record, stats: finished ? { ...STATS, players: players + 1 } : null, commented };
+        const init: InitResponse = { day, username, record, stats: finished ? { ...STATS, players: players + 1 } : null, commented };
         return json(route, init);
       }
       case '/api/store':

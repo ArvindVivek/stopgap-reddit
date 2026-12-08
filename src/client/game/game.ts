@@ -54,7 +54,8 @@ export function mountGame(shell: Shell, _core: CoreApi): void {
 
   const render = () => {
     // No numbers means the server could not be reached, so there is nothing to share to.
-    key.hidden = !frame.classList.contains('v-result') || !finished || !stats;
+    // A practice day is never today's: nothing of it is shared or counted.
+    key.hidden = !frame.classList.contains('v-result') || frame.classList.contains('v-replay') || !finished || !stats;
     key.textContent = !shell.username ? 'Log in' : shared ? 'Shared' : 'Share as a comment';
     key.disabled = shared;
   };

@@ -7,14 +7,27 @@
   var W = frame.getAttribute('data-w') === '320' || frame.clientWidth < 360 ? 320 : 390;
   var PLACE = ['place1', 'place2', 'place3'], GAP = 240, HOUSES = 4, PARTY = 2800;
   // One verb for one move everywhere: tap a canal, open the sluice.
-  var LABELS = { first: 'Tap a canal', open: 'Open sluice', add: 'Add a dam', flow: 'Sluice open', dry: 'Village dry', next: 'Next day' };
+  var LABELS = { first: 'Tap a canal', open: 'Open sluice', add: 'Add a dam', flow: 'Sluice open', dry: 'Village dry', practice: 'Practice', later: 'Back tomorrow' };
   var HINTS = { leak: 'Leak! Follow the dots.', arrows: 'Arrows run one way.', lift: 'Tap again to lift', over: 'Over par: lift a dam', first: 'Tap a canal first', change: 'Change a dam first' };
 
   // busy: 'flood' while the water runs, 'win' while the flags go up. leak: the way the water came, kept until a dam changes.
   // deaf: the rest of the turn in which the result arrived, so the tap that skipped the flags does nothing else.
   var state = { day: Core.day(L.DAYS), game: null, view: 'play', practice: false, inTut: false, tutor: null, tutStep: 0, tutLeak: false, tutDone: false,
     last: null, saved: null, lay: null, flow: null, p: 0, hits: {}, leak: null, village: false, flags: 0, busy: false, deaf: false, moved: false,
-    lifted: !!Core.store.get(SLUG + ':lifted', false), said: '', tick: 0, crowd: null, timers: {} };
+    lifted: !!Core.store.get(SLUG + ':lifted', false), said: '', tick: 0, crowd: null, timers: {},
+    replay: 0 };   // replay: the older day (its number) being played for practice, 0 when it is today's
+
+  // Today's number as the post gives it. "Next day" never goes past it: a later puzzle would spoil tomorrow's post.
+  var REAL = Core.opts.day || 1;
+  function mapOf(d) { return (d - 1) % L.DAYS + 1; }
+  // The next older day to practice after day `from` (a day number), wrapping to the newest; 0 when there is none.
+  // A day whose map is today's is skipped, so a practice day can never stand in for today's.
+  function olderDay(from) {
+    var list = [], d;
+    for (d = REAL - 1; d >= 1; d--) if (mapOf(d) !== mapOf(REAL)) list.push(d);
+    for (d = 0; d < list.length; d++) if (list[d] < from) return list[d];
+    return list[0] || 0;
+  }
 
   Core.audit.defaults = { minText: 22 };      // this face has small lower-case letters: nothing is set under 22 px
   Core.sound.load(window.SOUNDS);
@@ -72,7 +85,7 @@
   // What the main button says and whether it is live. A flat button says what to do first, and "why" is its answer to a tap.
   function mainNow() {
     var g = state.game;
-    if (state.view === 'result') return { label: LABELS.next, live: true };
+    if (state.view === 'result') return olderDay(state.replay || REAL) ? { label: LABELS.practice, live: true } : { label: LABELS.later, live: false };
     if (state.busy === 'flood') return { label: LABELS.flow, live: false, why: '' };
     if (g.phase !== 'plan') return { label: LABELS.dry, live: false, why: '' };
     if (!g.bags) return { label: LABELS.first, live: false, why: HINTS.first };
@@ -105,7 +118,9 @@
     var g = state.game, s = spec(), v = state.view, m = mainNow(), main = $('main'), text = hintNow(), strip = $('strip'), i, b, plate;
     frame.classList.toggle('v-result', v === 'result');
     frame.classList.toggle('over', g.phase !== 'plan');
-    put($('day'), '#' + state.day);
+    put($('day'), '#' + (state.replay || REAL));
+    put($('goal'), state.replay ? 'Practice #' + state.replay + ': dam the water, fewest bags.' : 'Dam the water with the fewest bags.');
+    frame.classList.toggle('v-replay', !!state.replay);
     $('goal').hidden = $('strip').hidden = v !== 'play';
     $('board').hidden = v === 'result';
     $('card').hidden = $('chart').hidden = v !== 'result';
@@ -133,8 +148,9 @@
     else buildCanals();
     paint();
   }
-  function startDay(day) {
+  function startDay(day, replay) {
     calm();
+    if (replay !== undefined) state.replay = replay;
     // The numbers belong to the day they came for: a reopened post's replay may land before this first start.
     if (day !== state.day) state.crowd = null;
     state.day = day; state.game = L.createGame(day); state.practice = false; state.leak = null; state.moved = false; state.flags = 0;
@@ -170,9 +186,11 @@
   function tapMain(b) {
     var m = mainNow();
     if (state.view === 'result') {
-      // The rules take the finished day through their community step to the next day; no screen sits between.
+      // Past days only, played for practice: nothing later than today's puzzle is ever opened.
       Core.sound.play('button', { vol: 0.35, vary: 0.05 });
-      startDay(L.act(L.act(state.game, { type: 'community' }), { type: 'next' }).day);
+      var older = olderDay(state.replay || REAL);
+      if (older) startDay(mapOf(older), older);
+      else Core.fx.shake(b, 4, 300, { steps: 4 });
       return;
     }
     if (state.busy === 'flood') { endFlood(false); return; }      // a tap hurries the water
@@ -236,7 +254,7 @@
   function win() {
     var sum = L.summary(state.game), t0 = Date.now(), fired = false, i, h;
     state.busy = 'win'; state.flags = Core.still ? HOUSES : 1;
-    if (!state.practice) {
+    if (!state.practice && !state.replay) {
       // The dams are kept in the record so a reload of this day reopens on its result (see restoreDay).
       Core.store.set(SLUG + ':done:' + state.day, { dams: state.game.dams.slice(), share: sum.shareLine });
       Core.report('done', { score: sum.bags, mark: sum.mark, share: sum.shareLine });
@@ -320,7 +338,7 @@
   // A day part played is kept too, for today only (never a replay of another day), so a reopened post resumes it.
   var TODAY = state.day;
   function keepToday() {
-    if (state.practice || state.day !== TODAY || state.game.phase !== 'plan') return;
+    if (state.practice || state.replay || state.day !== TODAY || state.game.phase !== 'plan') return;
     Core.store.set(SLUG + ':today', { day: TODAY, dams: state.game.dams.slice() });
   }
   function resumeDay() {
@@ -538,10 +556,16 @@
         expect(!frame.querySelector('.tut') && state.view === 'result' && shown($('bagsN')) === score && !$('card').hidden, 'help did not give the result back');
         clean({ words: 24 });
       });
-      step('next day', function () {
+      step('practice, never a later day', function () {
+        var before = $('main').textContent;
         $('main').click();
-        expect(state.day === day0 % L.DAYS + 1 && state.view === 'play' && state.game.bags === 0 && state.game.phase === 'plan', 'the next day did not start');
-        expect(shown($('day')) === '#' + state.day && !frame.querySelector('.canal.dam'), 'the next day is not drawn fresh');
+        if (REAL === 1) {
+          expect(before === LABELS.later && flat() && state.view === 'result', 'on day one the button should say to come back tomorrow and stay on the result');
+          startDay(state.day, 0);   // the steps after this one start from a fresh day
+          return;
+        }
+        expect(before === LABELS.practice && state.view === 'play' && state.replay === REAL - 1 && state.game.bags === 0 && state.game.phase === 'plan', 'the practice day did not start, or it is not the day before');
+        expect(state.replay < REAL && shown($('day')) === '#' + state.replay && /^Practice/.test(shown($('goal'))) && !frame.querySelector('.canal.dam'), 'the practice day is not labeled or not drawn fresh');
         clean({ words: 16, goal: true });
       });
       step('a dam on every canal is a wall of sacks', function () {

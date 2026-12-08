@@ -20,8 +20,9 @@ async function playToResult(page: Page) {
   await page.waitForSelector('#frame:not(.over) .canal');
   // The day the page is on (the server's when it answers, the calendar's when it does not).
   const steps = await page.evaluate(() => {
-    const w = window as unknown as { Stopgap: { solution(d: number): Steps }; Core: { opts: { day: number } } };
-    return w.Stopgap.solution(w.Core.opts.day);
+    const w = window as unknown as { Stopgap: { solution(d: number): Steps } };
+    // The day on the sign: today's, or a practice day's.
+    return w.Stopgap.solution(Number(document.getElementById('day')?.textContent?.replace('#', '')));
   });
   for (const s of steps) {
     if (s.type === 'toggle') await page.click(`.canal[data-i="${s.canal}"]`);
@@ -35,7 +36,7 @@ async function noOverflow(page: Page) {
   expect(w.scroll).toBeLessThanOrEqual(w.inner);
 }
 
-test('a full day ends on real numbers, shares as a comment, and moves to the next day', async ({ page }, info) => {
+test('a full day ends on real numbers, shares as a comment, and moves on to a practice day', async ({ page }, info) => {
   const errors = watch(page);
   const calls = await mockApi(page);
   await page.goto(URL);
@@ -58,7 +59,7 @@ test('a full day ends on real numbers, shares as a comment, and moves to the nex
   await expect(page.locator('.pile .n')).toHaveText(['6', '4', '2']);
   await expect(page.locator('.pile').nth(0).locator('.you')).toHaveCount(1);
   await expect(page.locator('body')).not.toContainText(/sample players/i);
-  await expect(page.locator('#main')).toHaveText('Next day');
+  await expect(page.locator('#main')).toHaveText('Practice');
   await expect(page.locator('#copy')).toHaveCount(0);
   const share = page.locator('#share');
   await expect(share).toBeVisible();
@@ -73,7 +74,8 @@ test('a full day ends on real numbers, shares as a comment, and moves to the nex
   await page.screenshot({ path: info.outputPath('shared.png') });
 
   await page.click('#main');
-  await expect(page.locator('#day')).toHaveText(`#${DAY + 1}`);
+  await expect(page.locator('#day')).toHaveText(`#${DAY - 1}`);
+  await expect(page.locator('#goal')).toContainText('Practice');
   await expect(share).toBeHidden();
   expect(errors).toEqual([]);
 });
@@ -104,7 +106,7 @@ test('a finished day reopens on its result after a reload, even with the browser
   await page.waitForSelector('#frame.v-result');
   await expect(page.locator('#share')).toHaveText('Shared');
   await expect(page.locator('#share')).toBeDisabled();
-  await expect(page.locator('#main')).toHaveText('Next day');
+  await expect(page.locator('#main')).toHaveText('Practice');
   expect(calls.comment).toHaveLength(1);
   await page.screenshot({ path: info.outputPath('reload.png') });
   await noOverflow(page);
@@ -131,6 +133,46 @@ test('a part-played day resumes after a reload, even with the browser storage wi
   await expect(page.locator('.canal.dam')).toHaveCount(2);
   await expect(page.locator('#frame')).not.toHaveClass(/v-result/);
   expect(calls.done).toHaveLength(0);
+});
+
+test('Next day only goes to earlier days, as practice, and counts nothing', async ({ page }, info) => {
+  const calls = await mockApi(page);
+  await page.goto(URL);
+  await page.waitForSelector('body:not(.booting)');
+  await playToResult(page);
+  expect(calls.done).toHaveLength(1);
+  await expect(page.locator('#main')).toHaveText('Practice');
+  const seen: number[] = [];
+  for (let i = 0; i < 4; i++) {
+    await page.click('#main');
+    await expect(page.locator('#goal')).toContainText('Practice');
+    const day = Number((await page.locator('#day').textContent())?.replace('#', ''));
+    seen.push(day);
+    expect(day).toBeLessThan(DAY); // never today's number or a later one
+    await playToResult(page);
+    await expect(page.locator('#share')).toBeHidden(); // a practice day is not shared
+    await expect(page.locator('#piles')).toBeHidden(); // and has no community numbers
+  }
+  await page.screenshot({ path: info.outputPath('practice-result.png') });
+  expect(seen).toEqual([2, 1, 2, 1]);
+  // Nothing of it reached the server: one finish, one comment slot, and no record of an older day.
+  expect(calls.done).toHaveLength(1);
+  const stored = JSON.stringify(calls.store);
+  expect(stored).not.toContain('stopgap:done:2');
+  expect(stored).not.toContain('stopgap:done:1');
+});
+
+test('on day one there is nothing older, so the button says to come back tomorrow', async ({ page }) => {
+  const calls = await mockApi(page, { day: 1 });
+  await page.goto(URL);
+  await page.waitForSelector('body:not(.booting)');
+  await playToResult(page);
+  const main = page.locator('#main');
+  await expect(main).toHaveText('Back tomorrow');
+  await main.click();
+  await expect(page.locator('#frame')).toHaveClass(/v-result/);
+  await expect(page.locator('#day')).toHaveText('#1');
+  expect(calls.done).toHaveLength(1);
 });
 
 test('with only a couple of real players the panel says so instead of drawing piles', async ({ page }, info) => {
@@ -170,6 +212,4 @@ test('the server is down: the game still plays from local state, with no made-up
   await expect(page.locator('body')).not.toContainText(/sample players/i);
   await page.screenshot({ path: info.outputPath('offline.png') });
   await noOverflow(page);
-  await page.click('#main');
-  await expect(page.locator('#frame')).not.toHaveClass(/v-result/);
 });
